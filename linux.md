@@ -4,66 +4,69 @@ A comprehensive guide to Linux commands and shell scripting: concepts, commands,
 
 ## Table of Contents
 
-1. [Core Concepts](#core-concepts)
-2. [Shell & Terminal Basics](#shell--terminal-basics)
-3. [File & Directory Commands](#file--directory-commands)
-4. [Permissions & Ownership](#permissions--ownership)
-5. [Users, Groups & Access](#users-groups--access)
-6. [Searching & Text Processing](#searching--text-processing)
-7. [Networking](#networking)
-8. [Archives & Compression](#archives--compression)
-9. [Package Management](#package-management)
-10. [Disk Partitioning & Mounting](#disk-partitioning--mounting)
-11. [Storage, Filesystems & LVM](#storage-filesystems--lvm)
-12. [System Monitoring & Resources](#system-monitoring--resources)
-13. [Kernel, Memory & Performance Troubleshooting](#kernel-memory--performance-troubleshooting)
-14. [Process Management](#process-management)
-15. [Scheduling (cron & at)](#scheduling-cron--at)
-16. [Logs](#logs)
-17. [Links (Soft vs Hard)](#links-soft-vs-hard)
-18. [SELinux](#selinux)
-19. [Linux Security Hardening Baseline](#linux-security-hardening-baseline)
-20. [Encoding & Misc Utilities](#encoding--misc-utilities)
-21. [Hashing](#hashing)
-22. [Sending Email from the Linux Terminal](#sending-email-from-the-linux-terminal)
-23. [Shell Scripting Basics](#shell-scripting-basics)
-24. [Advanced Shell Scripting](#advanced-shell-scripting)
-25. [I/O Redirection & Pipelines](#io-redirection--pipelines)
-26. [Linux Directory Structure](#linux-directory-structure)
-27. [Linux Boot Process](#linux-boot-process)
-28. [systemd Deep Dive](#systemd-deep-dive)
-29. [Practical Shell Script Examples](#practical-shell-script-examples)
-30. [Quick Reference Cheatsheet](#quick-reference-cheatsheet)
-31. [Scenario-based troubleshooting questions](#scenario-based-troubleshooting-questions)
-
----
+- Core Concepts
+- Shell & Terminal Basics
+- File & Directory Commands
+- Permissions & Ownership
+- Users, Groups & Access
+- SSH
+- Searching & Text Processing
+- Networking
+- Archives & Compression
+- Package Management
+- Disks, Filesystems & Storage
+- System Monitoring & Resources
+- Kernel, Memory & Performance Troubleshooting
+- Process Management
+- Containers: Namespaces & cgroups
+- Scheduling (cron & at)
+- Logs, Auditing & Time
+- Links (Soft vs Hard)
+- Linux Security: SELinux, AppArmor & Hardening
+- Encoding, Hashing & Cryptography
+- Sending Email from the Linux Terminal
+- Shell Scripting Basics
+- Advanced Shell Scripting
+- I/O Redirection & Pipelines
+- Linux Directory Structure
+- Linux Boot Process
+- systemd Deep Dive
+- Practical Shell Script Examples
+- Quick Reference Cheatsheet
+- Scenario-Based Troubleshooting
 
 ## Core Concepts
 
 ### What Is a Terminal?
-- Terminal (terminal emulator): the window you type into (e.g. GNOME Terminal, iTerm, Windows Terminal)
-- Shell: the program that reads and runs your commands (bash, zsh, etc.)
-- CLI (Command Line Interface): interacting with the OS via typed text instead of clicking (GUI)
+
+- **Terminal (terminal emulator)**: the window you type into (e.g. GNOME Terminal, iTerm, Windows Terminal)
+- **Shell**: the program that reads and runs your commands (bash, zsh, etc.)
+- **CLI (Command Line Interface)**: interacting with the OS via typed text instead of clicking (GUI)
 - The terminal displays it, the shell interprets and executes it
 
 ### Linux = Kernel vs. OS vs. Distro
+
 - **Linux** = just the kernel (created by Linus Torvalds in 1991)
 - A **distribution (distro)** = kernel + GNU tools + package manager + desktop, e.g., Ubuntu, Fedora, Debian
 - "Linux OS" is really **GNU/Linux** — the GNU userland tools (bash, coreutils, etc.) run on top of the Linux kernel
 
 ### Open Source & Licensing
+
 - Linux is released under the **GPL** (GNU General Public License)
 - Source code is free to view, modify, and redistribute
 - This is why so many distros exist — anyone can fork and customize it
 
 ### Monolithic Kernel vs. Microkernel
+
 - Linux uses a **monolithic kernel** (all core services run in kernel space for performance)
 - **Kernel space**: where the kernel runs, has direct hardware access
 - **User space**: where normal applications/programs run, isolated for stability/security
 - **System calls** are the bridge between the two
 
 ### Everything Is a File
+
 One of Linux's core design philosophies: as much as possible is represented and accessed as a file, not just documents and folders.
+
 - Hardware devices → `/dev/sda`, `/dev/null`, `/dev/tty`
 - Running process info → `/proc/1234/`
 - Kernel/hardware settings → `/sys/`
@@ -71,166 +74,60 @@ One of Linux's core design philosophies: as much as possible is represented and 
 
 This is why permissions (`chmod`, `chown`) apply almost everywhere, and why redirecting into `/dev/null` "just works" — it's a file like any other, it just happens to discard whatever is written to it.
 
-### File extensions don't matter in Linux
-Unlike Windows, Linux doesn't rely on file extensions to determine file type or how to open a file — .txt, .sh, or no extension at all makes no functional difference to the OS. What makes a file "executable" is its permission bits (x), not its name. file filename tells you the actual type by inspecting its content, not its name.
+### File Extensions Don't Matter in Linux
 
-### Multi-user, Multitasking Nature
+Unlike Windows, Linux doesn't rely on file extensions to determine file type or how to open a file — `.txt`, `.sh`, or no extension at all makes no functional difference to the OS. What makes a file "executable" is its permission bits (`x`), not its name. `file filename` tells you the actual type by inspecting its content, not its name.
+
+### Multi-User, Multitasking Nature
+
 - Linux was designed from the ground up to let multiple users run multiple processes simultaneously
 - This is why permissions (owner/group/others) exist at all — a direct consequence of being multi-user
 
 ### Case Sensitivity
+
 Unlike Windows, Linux treats uppercase and lowercase as completely different characters everywhere — filenames, commands, and variables.
+
 ```bash
 touch File.txt file.txt    # creates TWO separate files
 cd Documents               # fails if the real folder is "documents"
 NAME="Hi"; name="Bye"      # two different variables
 ```
 
-### Processes, Threads & Process States
+### POSIX Compliance
 
-- **Process vs thread**: a thread is a lightweight unit within a process, sharing memory.
-- **fork()**: creates a new process by duplicating the calling process.
-- **exec()**: replaces the current process with another program.
-- **Process states**: Running, Sleeping, Zombie (finished but not reaped by parent), Orphan (parent died first).
-
-### File Descriptors (FDs) and `/proc/<PID>`
-
-A **file descriptor** is a small integer a process uses to refer to an open file, socket, pipe, or device. Every process starts with `0` (stdin), `1` (stdout), `2` (stderr). This is the mechanism behind "everything is a file" and behind redirection (`2>&1` means "make fd 2 point where fd 1 points").
-
-```bash
-ls -l /proc/$$/fd                     # fds of your current shell
-ls /proc/PID/fd | wc -l               # how many fds a process holds open
-lsof -p PID                           # same, human-readable (files, sockets, pipes)
-grep -i "open files" /proc/PID/limits # that process's soft/hard limit
-ulimit -n                             # soft limit for the current shell
-cat /proc/sys/fs/file-nr              # system-wide: allocated  unused  max
-```
-
-**"Too many open files"**: a process hit its fd limit, or has a leak (connections never closed).
-```bash
-ls -l /proc/PID/fd | awk '{print $NF}' | sed 's/[0-9]*$//' | sort | uniq -c | sort -rn | head   # what kind of fds?
-# Fix for a systemd service (the shell's ulimit does NOT apply to services):
-#   [Service]
-#   LimitNOFILE=65535
-# Fix for login sessions: /etc/security/limits.conf  ->  appuser  soft/hard  nofile  65535
-```
-
-**Custom fds in scripts**
-```bash
-exec 3> out.log        # open fd 3 for writing
-echo "hello" >&3
-exec 3>&-              # close it
-```
-
-**Deleted-but-still-open files** (the classic "disk is full but `du` shows nothing"): the space is not freed until every process closes the file.
-```bash
-lsof +L1                              # open files with link count 0 (deleted)
-: > /proc/PID/fd/N                    # truncate it in place to free space without restarting
-```
-
-**Useful `/proc/<PID>/` entries**
-
-| Path | Shows |
-|---|---|
-| `cmdline` | Exact command line (NUL-separated): `tr '\0' ' ' < /proc/PID/cmdline` |
-| `environ` | Environment the process started with (**secrets leak here**) |
-| `status` | State, memory (`VmRSS`), threads, UID/GID |
-| `limits` | Resource limits actually in force |
-| `cwd`, `exe` | Symlinks to working directory and the binary |
-| `fd/`, `net/`, `maps` | Open files, per-process network tables, memory mappings |
-
-### What Is a Daemon?
-A **daemon** is a background process with no controlling terminal, usually started at boot and running for the system's lifetime (e.g. `sshd`, `crond`, `systemd`). By convention many daemon names end in `d`. You interact with most daemons via `systemctl` rather than by talking to them directly.
-
-#### `exec` Command
-
-The shell builtin `exec` replaces the current shell process with the specified program.
-
-```bash
-exec /bin/bash
-```
-
-### Swap Space & Virtual Memory
-When physical RAM fills up, the kernel moves inactive memory pages to disk (swap) to free RAM — a core OS memory-management concept.
-
-### Mounting, /etc/fstab & Partitions
-- A **partition** is a physical/logical division of a disk
-- **Mounting** attaches a filesystem (partition, USB drive, network share) to a directory in the tree so it becomes accessible
-- `/etc/fstab` defines what gets mounted automatically at boot
-- This ties into why `/mnt` and `/media` exist in the directory structure
+POSIX (Portable Operating System Interface) is a set of IEEE standards specifying how Unix-like operating systems should behave (commands, APIs, shell behavior, utilities). The goal is portability — a script written for one POSIX-compliant system should run on another with little or no modification.
 
 ### Shells Are Interchangeable
+
 - `bash` (most common default), `sh`/`dash` (POSIX, lighter, faster), `zsh`, `fish`, `ksh`
 - Your default shell is set in `/etc/passwd` and can be changed with `chsh`
 
 ### Init Systems Beyond systemd
+
 - **SysVinit** (older, sequential scripts in `/etc/init.d`)
 - **Upstart** (used briefly by older Ubuntu)
 - **systemd** is now the modern standard on most distros, but not universal (some minimal distros still avoid it)
 
+See the systemd Deep Dive section for details on the modern init system.
+
 ### Display Server / Desktop Environment (GUI)
+
 - **X11 vs Wayland** — the underlying display server protocols
 - **Desktop environment** (GNOME, KDE, XFCE) vs **window manager** — different layers of the GUI stack
-
-### Containers vs. Virtual Machines
-- A **VM** virtualizes entire hardware + OS via a hypervisor
-- A **container** (Docker, etc.) shares the host kernel but isolates processes using namespaces and cgroups
-
-### What a Container Really Is: Namespaces + cgroups
-
-A container is an ordinary Linux process with **isolated views** (namespaces) and **resource limits** (cgroups). There is no "container" object in the kernel.
-
-| Namespace | Isolates |
-|---|---|
-| `pid` | Process IDs (container's main process is PID 1) |
-| `net` | Interfaces, routes, ports, iptables |
-| `mnt` | Mount points / filesystem view |
-| `uts` | Hostname |
-| `ipc` | Shared memory, semaphores |
-| `user` | UID/GID mapping (root in container ≠ root on host) |
-| `cgroup` | View of the cgroup tree |
-
-```bash
-lsns                                          # list namespaces on the host
-sudo unshare --pid --fork --mount-proc bash   # new PID namespace: ps shows only your shell
-sudo nsenter -t <PID> -n ip addr              # run a host tool inside a container's network namespace
-sudo nsenter -t <PID> -m -u -i -n -p bash     # "exec" into a container without docker/kubectl
-sudo ip netns list                            # named network namespaces
-```
-
-**cgroups (v2)** enforce limits and accounting:
-```bash
-stat -fc %T /sys/fs/cgroup        # "cgroup2fs" = v2
-cat /sys/fs/cgroup/<path>/memory.max       # memory limit (bytes, or "max")
-cat /sys/fs/cgroup/<path>/memory.current   # current usage
-cat /sys/fs/cgroup/<path>/cpu.max          # "50000 100000" = 50% of one CPU
-cat /sys/fs/cgroup/<path>/cpu.stat         # nr_throttled > 0 means the limit is slowing you down
-systemd-cgls ; systemd-cgtop               # cgroup tree / live usage per service
-systemd-run --scope -p MemoryMax=200M -p CPUQuota=50% ./myjob   # limit any command
-```
-
-**Why this matters in production**
-- Memory limit exceeded → kernel OOM-kills the process → exit code **137** (128 + SIGKILL 9) → Kubernetes shows `OOMKilled`.
-- CPU limit exceeded → the process is **throttled** (slow), not killed. High latency with low CPU graphs usually means throttling.
-- Container PID 1 does not get default signal handling and does not reap zombies. Use `docker run --init` or `tini`, and make the app handle `SIGTERM`.
-- Other building blocks: `chroot` (change root dir), **overlayfs** (layered image filesystem), **capabilities** (split root into ~40 privileges), **seccomp** (syscall filter).
-
-### POSIX Compliance
-POSIX (Portable Operating System Interface) is a set of IEEE standards specifying how Unix-like operating systems should behave (commands, APIs, shell behavior, utilities). The goal is portability — a script written for one POSIX-compliant system should run on another with little or no modification.
 
 ### Linux Distribution Families
 
 | Family | Examples | Packages | Typical use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Debian | Debian, Ubuntu, Mint | `.deb` / `apt`, `dpkg` | Servers, cloud images, dev machines |
 | Red Hat | RHEL, Rocky, AlmaLinux, CentOS Stream, Fedora, Amazon Linux | `.rpm` / `dnf`, `rpm` | Enterprise servers, SELinux by default |
 | SUSE | SLES, openSUSE | `.rpm` / `zypper` | Enterprise, SAP |
-| Alpine | Alpine | `.apk` / `apk` | Tiny container base images (~5 MB) |
+| Alpine | Alpine | `.apk` / `apk` | Tiny container base images (\~5 MB) |
 
 **Same task, different family — memorize this table, it saves hours on unfamiliar servers:**
 
 | Task | Debian / Ubuntu | RHEL / Fedora / Amazon Linux | Alpine |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Install a package | `apt install` | `dnf install` | `apk add --no-cache` |
 | Default firewall front-end | `ufw` | `firewalld` (`firewall-cmd`) | `iptables` / `nftables` |
 | Mandatory access control | AppArmor | SELinux | none by default |
@@ -240,17 +137,20 @@ POSIX (Portable Operating System Interface) is a set of IEEE standards specifyin
 | `/bin/sh` is | `dash` | `bash` | BusyBox `ash` |
 | Default cloud login user | `ubuntu` | `ec2-user` / `azureuser` | `alpine` |
 
-**Alpine gotchas (you will meet these in Docker):**
+#### Alpine Gotchas (You Will Meet These in Docker)
+
 - Uses **musl libc** instead of glibc, and **BusyBox** instead of GNU coreutils, so some flags differ (`date -d`, `sed -i`, `grep -P` may be missing).
 - A glibc-compiled binary may fail with `not found` even though the file exists. The missing piece is the dynamic loader. Use a glibc image (`debian-slim`) or build against musl.
 - Scripts need `#!/bin/sh` (or `apk add bash`). Bashisms break.
 
-> Release models: **LTS** (Ubuntu LTS every 2 years, 5 years of standard support) for servers; **rolling** (Arch) for desktops; **stream/point** releases (RHEL-family) for enterprise. Pick the distro your cloud provider's images and your team's runbooks already support.
----
+#### Release Models
+
+> **LTS** (Ubuntu LTS every 2 years, 5 years of standard support) for servers; **rolling** (Arch) for desktops; **stream/point** releases (RHEL-family) for enterprise. Pick the distro your cloud provider's images and your team's runbooks already support.
 
 ## Shell & Terminal Basics
 
 ### Arguments vs Options/Flags
+
 ```text
 command [options] [arguments]
 
@@ -266,10 +166,12 @@ cp -r myfolder backup/
 ### Reading the Prompt
 
 The shell prompt itself tells you who you are:
+
 ```text
 hitesh@server:~$    # ends in $ -> normal user
 root@server:~#      # ends in # -> root (superuser)
 ```
+
 Always double-check for that `#` before running anything destructive — it means every command runs with full system privileges.
 
 ### Navigating the Filesystem
@@ -288,10 +190,10 @@ clear            # clear the terminal screen
 exit             # close the current shell session
 ```
 
-### pwd vs dirs — Current Directory vs Directory Stack
+#### pwd vs dirs — Current Directory vs Directory Stack
 
-| | `pwd` | `dirs` |
-|---|---|---|
+|  | `pwd` | `dirs` |
+| --- | --- | --- |
 | Shows | The current directory only | The **directory stack** (a list built with `pushd`/`popd`) |
 | Output | One absolute path | Several paths, home shown as `~`, leftmost = current directory |
 | Availability | Everywhere (builtin and `/bin/pwd`) | Bash/zsh builtin only (not in `sh`/`dash`) |
@@ -321,7 +223,18 @@ pwd          # /home/hitesh/logs   (-L, default: the path you typed, symlink kep
 pwd -P       # /var/log            (-P: physical path, symlinks resolved)
 ```
 
+### Absolute vs Relative Paths
+
+```bash
+cd /home/hitesh/projects   # absolute - works from anywhere
+cd projects                # relative - only works if you're already in /home/hitesh
+```
+
+- **Absolute path**: starts from root (`/`), always points to the same location, e.g. `/home/hitesh/projects/app.sh`
+- **Relative path**: starts from your current directory (`pwd`), e.g. `./app.sh` or `../projects/app.sh`
+
 ### Chaining Commands
+
 ```bash
 cmd1 ; cmd2         # Run cmd1, then cmd2 regardless of whether cmd1 succeeded
 cmd1 && cmd2        # Run cmd2 ONLY IF cmd1 succeeded (exit status 0)
@@ -335,13 +248,13 @@ apt update && apt upgrade && apt autoremove   # chain multiple steps, stop if an
 **Why this works — conceptually:** every command returns an exit status (`$?`) of `0` (success) or non-zero (failure). `&&` and `||` are short-circuit operators that check that status:
 
 | Left command | Operator | Right command runs? |
-|---|---|---|
+| --- | --- | --- |
 | Succeeds (0) | `&&` | Yes |
 | Fails (non-zero) | `&&` | No |
 | Succeeds (0) | `\|\|` | No |
 | Fails (non-zero) | `\|\|` | Yes |
 
-### echo — Print Text to the Terminal
+### echo and printf — Printing Text
 
 ```bash
 echo Hello                  # Hello
@@ -352,20 +265,21 @@ echo "User: $USER"          # User: hitesh
 
 echo -n "No newline"        # suppresses trailing newline
 echo -e "Line1\nLine2\tTabbed"   # -e enables \n, \t escape sequences
-echo "Line1\nLine2"          # without -e, \n prints literally
+echo "Line1\nLine2"         # without -e, \n prints literally (not a real newline)
 ```
-> `echo` is the most-used command in shell scripts — for printing messages, debugging variable values, and building strings. See [printf vs echo](#printf-vs-echo) later for formatted output.
 
-### Absolute vs Relative Paths
+> `echo` is the most-used command in shell scripts — for printing messages, debugging variable values, and building strings.
+
+`printf` gives more control than `echo`: it adds no automatic newline and supports formatted output like C's `printf`.
 
 ```bash
-cd /home/hitesh/projects   # absolute - works from anywhere
-cd projects                # relative - only works if you're already in /home/hitesh
+printf "Hello\n"                # no automatic newline, so add \n yourself
+printf "%s is %d\n" "age" 25    # formatted output like C's printf
+printf "%-10s|%5d\n" "name" 42  # column alignment
 ```
-- **Absolute path**: starts from root (`/`), always points to the same location, e.g. `/home/hitesh/projects/app.sh`
-- **Relative path**: starts from your current directory (`pwd`), e.g. `./app.sh` or `../projects/app.sh`
 
 ### Quoting Rules
+
 - `'single quotes'` → literal, no variable expansion
 - `"double quotes"` → allows `$variable` expansion
 - `` `backticks` `` / `$(command)` → command substitution
@@ -381,7 +295,7 @@ name=$(whoami)    # Preferred — nests cleanly, more readable
 Globbing lets the shell (not the command) expand patterns into matching filenames before the command runs. `ls *.txt` doesn't ask `ls` to interpret `*` — bash expands `*.txt` into actual filenames first, and `ls` just receives a plain list.
 
 | Pattern | Meaning | Example match |
-|---|---|---|
+| --- | --- | --- |
 | `*` | Zero or more of any character | `*.log` → `app.log`, `error.log` |
 | `?` | Exactly one character | `file?.txt` → `file1.txt`, not `file10.txt` |
 | `[abc]` | One character from the set | `file[123].txt` → `file1.txt`, `file2.txt`, `file3.txt` |
@@ -391,19 +305,23 @@ Globbing lets the shell (not the command) expand patterns into matching filename
 
 ```bash
 ls *.sh                  # all shell scripts
-rm backup_*.tar.gz       # delete all matching backups
-cp report{,.bak}         # expands to: cp report report.bak
-mv file?.txt archive/    # only single-char-suffix files
+cp report{,.bak}         # brace expansion: expands to  cp report report.bak
 ```
-What does nullglob do?
-If a wildcard (*, *.txt, etc.) doesn't match any file, Bash normally keeps the wildcard as it is.
+
+Pattern examples used with other commands: `rm backup_*.tar.gz` (see the rm section) and `mv file?.txt archive/` (see the mv section).
+
+#### nullglob
+
+If a wildcard (`*`, `*.txt`, etc.) doesn't match any file, Bash normally keeps the wildcard as it is.
+
 ```bash
 echo *.txt               # Without nullglob output: *.txt
 shopt -s nullglob
-echo *.txt               # output:
+echo *.txt               # output: (nothing)
 ```
 
 > **Gotcha:** if no file matches the pattern, bash (by default) passes the literal pattern string to the command instead of an empty list — e.g. `ls *.xyz` with no `.xyz` files prints `ls: cannot access '*.xyz'`.
+>
 > **Globbing is not regex.** `*` in globbing means "anything," but in regex `*` means "zero or more of the previous character." `grep` uses regex; `ls`/`rm`/`cp` use globbing.
 
 ### Getting Help
@@ -445,11 +363,12 @@ command -v python3    # POSIX-portable way to check if a command exists (scripta
 ```
 
 Why this matters:
+
 - If you have two versions of a command installed, `which` tells you which one will actually execute
 - `type` catches things `which` misses — e.g. if `ll` is an alias, `which ll` might say "not found" while `type ll` shows the alias definition
 - Useful for debugging "command not found" or "wrong version is running" issues, especially with `$PATH` problems
 
-### date — Show or Format the Current Date/Time
+### date and cal — Date, Time and Calendar
 
 ```bash
 date                          # Sat Aug 15 10:30:00 IST 2026
@@ -459,15 +378,14 @@ date +"%A, %d %B %Y"          # Saturday, 15 August 2026
 date -d "3 days ago"          # date 3 days in the past (GNU date)
 date -d "next monday"         # upcoming Monday's date
 ```
+
 | Format | Meaning |
-|---|---|
-| `%Y` | 4-digit year | 
+| --- | --- |
+| `%Y` | 4-digit year |
 | `%m` | Month (01-12) |
 | `%d` | Day (01-31) |
 | `%H:%M:%S` | Hour:Minute:Second (24h) |
 | `%A` | Full weekday name |
-
-### cal — Calendar
 
 ```bash
 cal                # current month
@@ -488,6 +406,7 @@ alias rm='rm -i'          # safer rm - always confirms before deleting
 ```
 
 Checking and removing aliases:
+
 ```bash
 alias             # list all currently defined aliases
 alias ll          # show what "ll" expands to
@@ -495,13 +414,14 @@ unalias ll        # remove it for this session
 ```
 
 > Aliases defined on the command line only last for the current terminal session. To make them permanent, add them to `~/.bashrc` and reload with `source ~/.bashrc`.
-
+>
 > **Limitation:** aliases are simple text substitution — no positional logic or conditionals. For that, write a function instead:
+
 ```bash
 mkcd() { mkdir -p "$1" && cd "$1"; }   # a function, not an alias
 ```
 
-### Command History Shortcuts
+### Command History
 
 Bash keeps a record of commands you've run, stored in `~/.bash_history` (written when the shell exits).
 
@@ -509,9 +429,33 @@ Bash keeps a record of commands you've run, stored in `~/.bash_history` (written
 history              # list all commands with numbers
 history 20           # last 20 commands only
 history -c           # clear history for this session
+history | grep cat           # entries containing "cat"
+history | grep -i "cat"      # case-insensitive search
 ```
 
-### Bash History Configuration
+#### History Shortcuts
+
+| Shortcut | Effect |
+| --- | --- |
+| `!!` | Repeat the last command |
+| `!n` | Repeat command number `n` from `history` |
+| `!string` | Repeat the last command starting with `string` |
+| `!string:p` | Print the command without running it (preview) |
+| `Ctrl+R` | Reverse search — type part of a past command, fuzzy-matches as you type |
+| `↑` / `↓` | Step backward/forward through history one at a time |
+| `!$` | Last argument of the previous command |
+| `!*` | All arguments of the previous command |
+
+Practical examples:
+
+```bash
+sudo !!                       # re-run last command, but with sudo (classic fix for "permission denied")
+mkdir new_project && cd !$    # cd into "new_project" using !$ instead of retyping it
+```
+
+**Ctrl+R workflow:** press `Ctrl+R` → type a fragment (e.g. `docker`) → bash shows the most recent match → press `Ctrl+R` again to cycle older matches, `Enter` to run, or `→`/`Esc` to edit before running.
+
+#### Bash History Configuration
 
 Bash provides environment variables that control how command history is stored and handled.
 
@@ -522,26 +466,12 @@ HISTFILESIZE=2000
 HISTSIZE=1000
 ```
 
-#### `HISTCONTROL`
-
-Controls how Bash handles commands before adding them to history.
+**`HISTCONTROL`** controls how Bash handles commands before adding them to history.
 
 ```bash
-HISTCONTROL=ignoredups
-```
-
-`ignoredups` prevents consecutive duplicate commands from being stored.
-
-```bash
-HISTCONTROL=ignorespace
-```
-
-`ignorespace` prevents commands that begin with a space from being saved to history.
-
-Both can be enabled together:
-
-```bash
-HISTCONTROL=ignoredups:ignorespace
+HISTCONTROL=ignoredups                  # prevents consecutive duplicate commands from being stored
+HISTCONTROL=ignorespace                 # prevents commands that begin with a space from being saved
+HISTCONTROL=ignoredups:ignorespace      # both together
 ```
 
 Example:
@@ -555,102 +485,37 @@ The second command begins with a space, so with `ignorespace` enabled, it is not
 
 > `ignorespace` is not a security mechanism. A command typed with a leading space may still appear through other logging or auditing mechanisms.
 
-#### `HISTFILE`
-
-Specifies the file used to save Bash command history.
+**`HISTFILE`** specifies the file used to save Bash command history.
 
 ```bash
 echo "$HISTFILE"
+HISTFILE=/root/.bash_history    # typical value for the root account
+HISTFILE=~/.bash_history        # commonly, for a normal user
 ```
 
-For the root account, a typical value is:
+**`HISTSIZE`** controls how many commands Bash keeps in the current shell's in-memory history list (e.g. `HISTSIZE=1000`).
 
-```bash
-HISTFILE=/root/.bash_history
-```
-
-For a normal user, it is commonly:
-
-```bash
-HISTFILE=~/.bash_history
-```
-
-#### `HISTSIZE`
-
-Controls how many commands Bash keeps in the current shell's in-memory history list.
-
-```bash
-HISTSIZE=1000
-```
-
-This means the shell keeps up to 1000 history entries in memory.
-
-Check the current value:
-
-```bash
-echo "$HISTSIZE"
-```
-
-#### `HISTFILESIZE`
-
-Controls how many history lines are retained in the history file when Bash writes history to disk.
-
-```bash
-HISTFILESIZE=2000
-```
-
-This can be different from `HISTSIZE`.
+**`HISTFILESIZE`** controls how many history lines are retained in the history file when Bash writes history to disk (e.g. `HISTFILESIZE=2000`). This can be different from `HISTSIZE`.
 
 ```text
 HISTSIZE      → commands remembered by the current shell
 HISTFILESIZE  → lines retained in the history file
 ```
 
-#### Search Command History
-
-```bash
-history | grep cat
-```
-
-This displays history entries containing `cat`.
-
-For a case-insensitive search:
-
-```bash
-history | grep -i "cat"
-```
-
-You can also search the Bash configuration file for history-related settings:
-
-```bash
-grep -i "hist" ~/.bashrc
-```
-
-> Use `~/.bashrc` rather than `.bashrc` when you want to explicitly refer to the Bash configuration file in your home directory.
-
-#### Check Your Current History Settings
+Check your current history settings and search the Bash configuration file for history-related settings:
 
 ```bash
 echo "$HISTCONTROL"
 echo "$HISTFILE"
 echo "$HISTSIZE"
 echo "$HISTFILESIZE"
+grep -i "hist" ~/.bashrc
 ```
 
-> These variables can be set for the current shell by assigning them directly. To make them persistent for future interactive Bash sessions, place the desired settings in the appropriate Bash startup configuration, commonly `~/.bashrc`.
+> These variables can be set for the current shell by assigning them directly. To make them persistent for future interactive Bash sessions, place the desired settings in the appropriate Bash startup configuration, commonly `~/.bashrc`. Use `~/.bashrc` rather than `.bashrc` when you want to explicitly refer to the Bash configuration file in your home directory.
 
-| Shortcut | Effect |
-|---|---|
-| `!!` | Repeat the last command |
-| `!n` | Repeat command number `n` from `history` |
-| `!string` | Repeat the last command starting with `string` |
-| `!string:p` | Print the command without running it (preview) |
-| `Ctrl+R` | Reverse search — type part of a past command, fuzzy-matches as you type |
-| `↑` / `↓` | Step backward/forward through history one at a time |
-| `!$` | Last argument of the previous command |
-| `!*` | All arguments of the previous command |
+### Terminal Control Shortcuts and Tab Completion
 
-Terminal control shortcuts:
 ```text
 Ctrl+C  -> interrupt/kill current running command
 Ctrl+D  -> send EOF, exits shell or logs out if line is empty
@@ -665,51 +530,10 @@ cd Doc<Tab>          # completes to "cd Documents/" if it's the only match
 cat my_lo<Tab>       # completes filenames as you type
 ls -<Tab><Tab>       # press Tab twice to see ALL available options for a command
 ```
-Practical examples:
-```bash
-sudo !!                       # re-run last command, but with sudo (classic fix for "permission denied")
-mkdir new_project && cd !$    # cd into "new_project" using !$ instead of retyping it
-```
 
-Ctrl+R workflow: press `Ctrl+R` → type a fragment (e.g. `docker`) → bash shows the most recent match → press `Ctrl+R` again to cycle older matches, `Enter` to run, or `→`/`Esc` to edit before running.
+### Environment Variables and export
 
-### xargs
-
-Many commands (`rm`, `chmod`, `mkdir`) don't read from stdin — they only accept arguments directly on the command line. `xargs` bridges that gap: it takes lines from stdin and converts them into arguments for another command.
-
-```bash
-find . -name "*.tmp" | xargs rm              # delete every .tmp file found
-echo "file1.txt file2.txt" | xargs touch     # create both files
-cat urls.txt | xargs -n 1 curl -O            # download each URL, one at a time
-```
-
-> Why not just pipe directly? This does **NOT** work: `find . -name "*.tmp" | rm` — `rm` doesn't read stdin, it needs filenames as arguments, not piped text.
-
-| Flag | Purpose |
-|---|---|
-| `-n N` | Pass only N arguments per command execution |
-| `-I {}` | Placeholder for each item (needed when the item isn't the last argument) |
-| `-P N` | Run N processes in parallel |
-| `-0` | Use null-byte separation (pairs with `find -print0`, safest for filenames with spaces) |
-
-```bash
-# Unsafe - breaks on filenames with spaces
-find . -name "*.log" | xargs rm
-
-# Safe version
-find . -name "*.log" -print0 | xargs -0 rm
-
-# Using -I {} when the filename isn't the last argument
-find . -name "*.jpg" | xargs -I {} cp {} /backup/
-# {} is replaced by each filename in turn
-
-# Real-world example - kill all processes matching a name
-ps aux | grep node | awk '{print $2}' | xargs kill -9
-```
-
-### export — Set Environment Variables
-
-`export` creates an environment variable and makes it available to programs started by the current shell.
+`export` creates an environment variable and makes it available to programs started by the current shell. By default, a variable is only available in the current shell; `export` makes it available to any child processes/subshells.
 
 ```bash
 export NAME="Hitesh"
@@ -717,18 +541,63 @@ export PATH="$PATH:/opt/myapp/bin"
 export TERM=linux
 ```
 
-### .bashrc vs .bash_profile vs .profile
+#### Shell Variable vs Environment Variable
+
+| Type | Scope | Set With | Visible To |
+| --- | --- | --- | --- |
+| Shell variable | Current shell only | `var=value` | Only the shell it was defined in |
+| Environment variable | Current shell + all child processes | `export var=value` | The shell AND any program/script it launches |
+
+> Interview one-liner: *Every environment variable is a shell variable, but not every shell variable is an environment variable — `export` is what promotes one to the other.*
+
+```bash
+# Shell variable (local to this shell only)
+name="Hitesh"
+bash -c 'echo $name'    # prints nothing - child shell can't see it
+
+# Environment variable (passed to child processes)
+export name="Hitesh"
+bash -c 'echo $name'    # prints "Hitesh"
+
+# View all environment variables
+env
+printenv
+
+# Export inline for a single command
+MY_VAR=test command
+```
+
+#### The PATH Variable
+
+`$PATH` is a colon-separated list of directories the shell searches for commands.
+
+```bash
+echo $PATH    # /usr/local/bin:/usr/bin:/bin
+
+# Add a new directory to PATH (append):
+export PATH=$PATH:/home/hitesh/scripts
+# Now scripts in that folder can run without ./ or full path
+```
+
+**Interview Q&A — Two commands with the same name in different `$PATH` directories:** The shell searches `$PATH` directories **in order, left to right**, and runs the **first match** it finds. `which command` or `type command` tells you exactly which one will execute. This is also why prepending vs appending to `$PATH` matters:
+
+```bash
+export PATH="/custom/bin:$PATH"   # custom/bin checked FIRST (takes priority)
+export PATH="$PATH:/custom/bin"   # custom/bin checked LAST (fallback only)
+```
+
+### Shell Startup Files: .bashrc vs .bash\_profile vs .profile
 
 The main difference is *when* they are executed, depending on login shell vs. interactive non-login shell.
 
 | Shell Type | When It Happens | Startup File Read | Examples | Typical Use Cases |
-|------------|-----------------|-------------------|-----------|-------------------|
+| --- | --- | --- | --- | --- |
 | Login shell | Logging into a system for the first time | `.bash_profile` (or `.bash_login`, or `.profile` if neither exists) | SSH login, TTY login (`Ctrl+Alt+F3`), `su - user`, `sudo -i`, macOS Terminal (default) | Set environment variables (`PATH`, `JAVA_HOME`, `EDITOR`, `LANG`), then source `.bashrc` |
 | Interactive non-login shell | Every new interactive Bash session after login | `.bashrc` | New Terminal window/tab, VS Code integrated terminal, GNOME Terminal, Konsole, running `bash` | Aliases, prompt (`PS1`), shell options (`shopt`), history settings, functions, tab completion |
 | Non-interactive shell | Bash executes a script without user interaction | None (unless `BASH_ENV` is set) | `./script.sh`, `bash script.sh`, CI/CD pipelines, cron jobs | Scripts should define everything they need themselves |
 
 | File | Executed When | Shell Specific | Common Contents | Should Contain |
-|------|---------------|----------------|-----------------|----------------|
+| --- | --- | --- | --- | --- |
 | `.bashrc` | Every interactive non-login Bash shell | Bash only | Aliases, functions, prompt, history settings, shell options, completion | Interactive customizations wanted in every terminal |
 | `.bash_profile` | Login Bash shell only | Bash only | Environment variables, startup commands, login-specific init | `export` statements + sourcing `.bashrc` |
 | `.profile` | Login shell if `.bash_profile`/`.bash_login` don't exist | POSIX-compliant shells (`sh`, `dash`, `bash`, `ksh`, etc.) | Generic environment variables, shell-independent settings | Portable login configuration |
@@ -769,10 +638,11 @@ stty -a                # Show all current terminal settings
 ```
 
 ### Getting Unstuck
+
 When a command or program seems frozen or you're dropped into an unfamiliar screen:
 
 | Situation | Fix |
-|---------|-------------|
+| --- | --- |
 | Stuck inside less, man, or git log | Press q to quit |
 | Command running forever / frozen terminal | Ctrl+C to interrupt/kill it |
 | Accidentally paused a program | Ctrl+Z to suspend, then fg to resume it |
@@ -780,7 +650,7 @@ When a command or program seems frozen or you're dropped into an unfamiliar scre
 | Stuck inside vi/vim | Press Esc then type :q! and Enter |
 | Terminal looks garbled/broken | Type reset and press Enter |
 
-Rule of thumb: q for pagers/viewers, Ctrl+C for running commands, Ctrl+D for input prompts.
+Rule of thumb: `q` for pagers/viewers, `Ctrl+C` for running commands, `Ctrl+D` for input prompts.
 
 ### screen / tmux — Persistent Terminal Sessions
 
@@ -802,9 +672,8 @@ screen -r mysession         # reattach
 
 # Inside screen: Ctrl+A then D  -> detach
 ```
-> Interview one-liner: `nohup cmd &` survives logout but you can't reattach to interact with it; `tmux`/`screen` give you a persistent *interactive* session you can detach and reattach to.
 
----
+> Interview one-liner: `nohup cmd &` survives logout but you can't reattach to interact with it; `tmux`/`screen` give you a persistent *interactive* session you can detach and reattach to.
 
 ## File & Directory Commands
 
@@ -815,7 +684,7 @@ ls [OPTIONS] [FILE/DIRECTORY]
 ```
 
 | Command | Description |
-|---------|-------------|
+| --- | --- |
 | `ls` | Lists files in current directory (names only) |
 | `ls -l` | Long listing format — permissions, ownership, size, modified time |
 | `ls -a` | Shows all files including hidden ones (files starting with `.`) |
@@ -825,6 +694,7 @@ ls [OPTIONS] [FILE/DIRECTORY]
 | `ls -R` | Recursively lists all files in subdirectories too |
 
 Example output of `ls -l`:
+
 ```bash
 $ ls -l
 -rwxr-xr-- 1 hitesh devops 4096 Jun 10 09:30 script.sh
@@ -832,6 +702,7 @@ drwxr-xr-x 2 hitesh devops 4096 Jun 09 14:00 projects
 ```
 
 Reading the columns left to right:
+
 1. `-rwxr-xr--` → File type + permissions
 2. `1` → Number of hard links
 3. `hitesh` → Owner name
@@ -844,9 +715,11 @@ Reading the columns left to right:
 $ ls -a
 .  ..  .bashrc  .profile  script.sh  projects
 ```
+
 `.bashrc` and `.profile` are hidden config files — they start with a dot (`.`).
 
 **Interview Q&A**
+
 - *Difference between `ls` and `ls -l`?* `ls` only shows names. `ls -l` shows detailed information.
 - *What does `ls -a` show?* Hidden files starting with `.`.
 
@@ -864,6 +737,7 @@ tree -d                 # Directories only, no files
 ### Filenames with Spaces
 
 Linux allows spaces in filenames, but the shell treats spaces as argument separators — so unquoted filenames with spaces get split incorrectly.
+
 ```bash
 touch "my file.txt"      # creates one file: "my file.txt"
 
@@ -885,39 +759,80 @@ cat > file.txt                         # Create file: type content, then Ctrl+D
 cat file1 file2 > combined.txt         # Merge files
 cat -n file.txt                        # Number lines
 ```
+
 > *cat vs less?* `cat` prints everything. `less` shows one page at a time.
 
-### less — Page Through Large Files
+### less and more — Page Through Files
 
 ```bash
 less server.log
 ```
-Navigation: `Up`/`Down` arrows, `Space`/`Page Down`, `Page Up`, `/` search, `q` quit.
-> Why use `less`? Large log files — doesn't load the whole file into memory.
 
-### more — Page Through Files
+Navigation in `less`: `Up`/`Down` arrows, `Space`/`Page Down`, `Page Up`, `/` search, `q` quit.
+
+> Why use `less`? Large log files — doesn't load the whole file into memory.
 
 `more` is a pager that displays text one screen at a time.
 
 ```bash
 more filename.txt
 ```
-Useful keyboard commands:
-Space       → Next page
-Enter       → Next line
-b           → Previous page (on supported versions)
-q           → Quit
-v           → Open the current file in an editor
 
-| Feature              | `more`                    | `less` |
-| -------------------- | ------------------------- | ------ |
-| Page through files   | Yes                       | Yes    |
-| Search               | Limited                   | Yes    |
-| Move backward        | Limited/version-dependent | Yes    |
-| Large log files      | Yes                       | Yes    |
-| Common modern choice | Less common               | `less` |
+Useful keyboard commands in `more`:
 
-### emacs — Text Editor
+| Key | Action |
+| --- | --- |
+| `Space` | Next page |
+| `Enter` | Next line |
+| `b` | Previous page (on supported versions) |
+| `q` | Quit |
+| `v` | Open the current file in an editor |
+
+| Feature | `more` | `less` |
+| --- | --- | --- |
+| Page through files | Yes | Yes |
+| Search | Limited | Yes |
+| Move backward | Limited/version-dependent | Yes |
+| Large log files | Yes | Yes |
+| Common modern choice | Less common | `less` |
+
+### Text Editors
+
+#### nano
+
+> New to the terminal? Start with `nano` — it's simpler and shows shortcuts on-screen. Learn `vi`/`vim` once you're comfortable, since it's the editor guaranteed to exist on every server.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Save (Write Out) — press Enter to confirm filename |
+| `Ctrl+X` | Exit |
+| `Ctrl+K` | Cut current line |
+| `Ctrl+U` | Paste |
+| `Ctrl+W` | Search |
+| `Ctrl+G` | Help menu |
+
+#### vi / vim
+
+```bash
+vi filename        # open file (or create if it doesn't exist)
+```
+
+Modes: **Normal** (default — navigate, delete, copy) · **Insert** (type text, press `i`) · **Command** (save/quit, press `:`)
+
+```text
+i          # enter insert mode
+Esc        # back to normal mode
+:w         # save
+:q         # quit
+:wq        # save and quit
+:q!        # quit without saving
+dd         # delete current line
+yy         # copy (yank) current line
+p          # paste
+/text      # search for "text"
+```
+
+#### emacs
 
 `emacs` is a powerful text editor that can be used in the terminal or with a graphical interface. It can create, edit, search, and save files.
 
@@ -927,10 +842,8 @@ emacs -nw file.txt           # Open Emacs inside the terminal
 emacs -Q                    # Start without loading personal configuration
 ```
 
-**Basic shortcuts in Emacs**
-
 | Shortcut | Action |
-|---|---|
+| --- | --- |
 | `Ctrl+X`, then `Ctrl+S` | Save file |
 | `Ctrl+X`, then `Ctrl+C` | Exit Emacs |
 | `Ctrl+X`, then `Ctrl+F` | Open a file |
@@ -939,7 +852,7 @@ emacs -Q                    # Start without loading personal configuration
 | `Ctrl+S` | Search forward |
 | `Ctrl+G` | Cancel the current command |
 
-**Install Emacs on Ubuntu/Debian**
+Install Emacs on Ubuntu/Debian:
 
 ```bash
 sudo apt update
@@ -954,11 +867,6 @@ sudo apt install emacs
 
 ```bash
 diff file1.txt file2.txt
-```
-
-Example:
-
-```bash
 diff old.conf new.conf
 ```
 
@@ -998,30 +906,22 @@ Meaning:
 +   # Line exists in the second file but not the first
 ```
 
-#### Compare Sorted Data
+#### Compare Sorted Data and Check Whether Files Are Identical
 
-`diff` can also compare command output:
+`diff` can also compare command output, without creating temporary files:
 
 ```bash
 diff <(sort file1.txt) <(sort file2.txt)
 ```
 
-This compares the sorted contents without creating temporary files.
-
-#### Check Whether Two Files Are Identical
+Check whether two files are identical:
 
 ```bash
 diff -q file1.txt file2.txt
-```
-
-Example:
-
-```text
-Files file1.txt and file2.txt differ
+# Files file1.txt and file2.txt differ
 ```
 
 > `diff` compares contents. It does not merge the files or modify either input file.
-
 
 ### cp — Copy Files and Directories
 
@@ -1036,6 +936,7 @@ cp -v file.txt backup.txt   # Verbose: 'file.txt' -> 'backup.txt'
 cp report{,.bak}            # expands to: cp report report.bak
 cp -a project backup/       # Archive mode: recursive + preserves permissions/timestamps/links (shortcut for -dR --preserve=all)
 ```
+
 > Why is `-r` required? Directories contain subdirectories/files — recursive mode copies everything.
 
 ### mv — Move or Rename
@@ -1062,9 +963,11 @@ rm -f file.txt            # Force delete, no confirmation
 rm -rf directory/         # Recursive + force — permanently deletes, no recycle bin
 rm -ri folder             # Safe alternative: asks before deletion
 rm backup_*.tar.gz        # delete all matching backups (glob)
+rm -rf /tmp/project/*     # delete temporary files
 ```
+
 | Option | Description |
-|----------|-------------|
+| --- | --- |
 | `-r` | Recursive |
 | `-f` | Force delete |
 
@@ -1073,6 +976,7 @@ rmdir empty_folder          # removes directory only if it's empty
 rmdir -p a/b/c              # removes nested empty directories
 # For non-empty directories, use rm -r instead
 ```
+
 > Why is `rm -rf` dangerous? It permanently deletes files without confirmation.
 
 ### mkdir / mktemp — Create Directories
@@ -1085,6 +989,7 @@ mkdir -p project/src/java     # Create nested directories (creates parent dirs a
 mktemp -d                     # Create temporary directory
 cd /tmp/tmp.r4mK9sL1Qa
 ```
+
 > Without `-p`: `No such file or directory`.
 
 ### touch — Create Empty Files / Update Timestamps
@@ -1157,7 +1062,9 @@ basename /home/user/project/app.sh    # app.sh (just the filename)
 basename /home/user/project/          # project (last folder name)
 dirname /home/user/project/app.sh     # /home/user/project (path without filename)
 ```
-> Commonly used inside scripts to build filenames or figure out a script's own directory:
+
+Commonly used inside scripts to build filenames or figure out a script's own directory:
+
 ```bash
 SCRIPT_DIR=$(dirname "$0")
 ```
@@ -1169,9 +1076,9 @@ realpath ../notes.txt        # /home/user/notes.txt
 realpath ./script.sh         # turns a relative path into an absolute one
 ```
 
-### Soft Link (Symbolic) vs Hard Link — See [Links](#links-soft-vs-hard)
+### Soft Links and Hard Links
 
----
+See the **Links (Soft vs Hard)** section for `ln`, inodes, and the differences between symbolic and hard links.
 
 ## Permissions & Ownership
 
@@ -1180,26 +1087,30 @@ realpath ./script.sh         # turns a relative path into an absolute one
 `chmod` modifies read, write, and execute permissions for files and directories.
 
 | Symbol | Octal | Meaning |
-|--------|-------|---------|
+| --- | --- | --- |
 | `r` | 4 | Read |
 | `w` | 2 | Write |
 | `x` | 1 | Execute |
 | `-` | 0 | No permission |
 
 | Octal | Symbolic | Meaning |
-|-------|----------|---------|
+| --- | --- | --- |
 | `755` | `rwxr-xr-x` | Owner: full, Group+Others: read+execute |
 | `644` | `rw-r--r--` | Owner: read+write, Group+Others: read only |
 | `700` | `rwx------` | Owner: full, Group+Others: no access |
 | `777` | `rwxrwxrwx` | Everyone: full access (avoid in production!) |
 
+#### Numeric Method
+
 ```bash
-# Numeric method
 chmod 755 script.sh       # Owner: rwx, Group: r-x, Others: r-x
 chmod 644 config.txt      # Owner: rw-, Group: r--, Others: r--
 chmod 700 private.sh      # Only owner can read, write, execute
+```
 
-# Symbolic — Add Permissions (+)
+#### Symbolic Method — Add Permissions (+)
+
+```bash
 chmod u+x script.sh           # Add execute permission for owner
 chmod u+w notes.txt           # Add write permission for owner
 chmod g+w project.txt         # Add write permission for group
@@ -1210,8 +1121,11 @@ chmod a+x script.sh           # Add execute permission for everyone
 chmod a+r file.txt            # Add read permission for everyone
 chmod ug+w shared.txt         # Add write permission to owner and group
 chmod go+r document.txt       # Add read permission to group and others
+```
 
-# Symbolic — Remove Permissions (-)
+#### Symbolic Method — Remove Permissions (-)
+
+```bash
 chmod u-w file.txt            # Remove write permission from owner
 chmod u-x script.sh           # Remove execute permission from owner
 chmod g-w project.txt         # Remove write permission from group
@@ -1220,8 +1134,11 @@ chmod o-r secret.txt          # Remove read permission from others
 chmod o-w public.txt          # Remove write permission from others
 chmod a-x script.sh           # Remove execute permission from everyone
 chmod a-w readonly.txt        # Remove write permission from everyone
+```
 
-# Symbolic — Set Exact Permissions (=)
+#### Symbolic Method — Set Exact Permissions (=)
+
+```bash
 chmod u=rwx file.sh           # Owner: read, write, execute
 chmod u=rw file.txt           # Owner: read and write only
 chmod g=rx script.sh          # Group: read and execute only
@@ -1230,17 +1147,22 @@ chmod o=r file.txt            # Others: read only
 chmod o= file.txt             # Remove all permissions from others
 chmod a=r file.txt            # Everyone: read only
 chmod u=rwx,g=rx,o=r file.sh  # Set exact permissions for all
+chmod a=rw file.txt           # Everyone: read and write
+```
 
-# Multiple Operations
+#### Multiple Operations
+
+```bash
 chmod u+x,g-w,o-r file.txt    # Add execute to owner, remove write from group, remove read from others
 chmod ug+rwx,o= file.sh       # Owner & group: full access, others: no access
 chmod u=rw,g=r,o= file.txt    # Equivalent to chmod 640
 chmod u=rwx,g=rx,o=rx app.sh  # Equivalent to chmod 755
 chmod u=rwx,g=rwx,o=rx app.sh # Equivalent to chmod 775
-chmod a=rw file.txt           # Everyone: read and write
-chmod a=r file.txt            # Everyone: read only
+```
 
-# Recursive
+#### Recursive
+
+```bash
 chmod -R u+rwx project/       # Give owner full permissions recursively
 chmod -R g+rw shared/         # Give group read and write recursively
 chmod -R o-r private/         # Remove read permission for others recursively
@@ -1288,7 +1210,7 @@ Others (world): r--  = 4
 ```
 
 | Character | Meaning |
-|-----------|---------|
+| --- | --- |
 | `-` | Regular file |
 | `d` | Directory |
 | `l` | Symbolic link |
@@ -1302,7 +1224,7 @@ Others (world): r--  = 4
 Permissions behave differently on directories than on files — a very common beginner confusion:
 
 | Permission | On a File | On a Directory |
-|-----------|-----------|-----------------|
+| --- | --- | --- |
 | `r` | Read file contents | List filenames inside (`ls`) |
 | `w` | Modify file contents | Create/delete/rename files inside |
 | `x` | Execute the file as a program | "Enter" the directory (`cd`) and access items inside |
@@ -1339,6 +1261,7 @@ chmod 1777 /tmp                # Sticky + rwxrwxrwx
 ### ACLs — Permissions Beyond owner/group/others
 
 Use when one extra person or group needs access without changing ownership.
+
 ```bash
 getfacl report.txt
 setfacl -m u:alice:rw report.txt          # give alice read+write
@@ -1348,6 +1271,7 @@ setfacl -d -m g:devs:rwx /srv/shared      # DEFAULT ACL: new files inside inheri
 setfacl -x u:alice report.txt             # remove one entry ; setfacl -b file  removes all
 ls -l report.txt                          # a trailing "+" in the mode (-rw-rw-r--+) means an ACL exists
 ```
+
 > The ACL **mask** caps the effective permissions of named users/groups. If `getfacl` shows `#effective:r--`, `chmod g-w` (which edits the mask) is the culprit.
 
 ### File Attributes — Even root Can Be Blocked
@@ -1358,25 +1282,28 @@ sudo chattr +a /var/log/app.log     # append-only (log tamper resistance)
 lsattr /etc/resolv.conf             # view attributes
 sudo chattr -i /etc/resolv.conf     # remove
 ```
+
 > "Permission denied as root" with correct modes usually means: immutable attribute (`lsattr`), read-only mount (`findmnt`), SELinux/AppArmor denial, or a full filesystem.
 
 ### Capabilities — Least Privilege Instead of SUID/root
 
 Capabilities split root's power into pieces (`CAP_NET_BIND_SERVICE`, `CAP_SYS_TIME`, `CAP_NET_ADMIN`...).
+
 ```bash
 sudo setcap 'cap_net_bind_service=+ep' /usr/local/bin/myapp   # bind ports <1024 without running as root
 getcap /usr/local/bin/myapp
 getcap -r / 2>/dev/null                                        # audit: what has capabilities?
 grep Cap /proc/PID/status ; capsh --decode=<hex>               # what does a running process hold?
 ```
-Docker/Kubernetes use the same model: `--cap-drop ALL --cap-add NET_BIND_SERVICE`, or `securityContext.capabilities`.
 
----
+Docker/Kubernetes use the same model: `--cap-drop ALL --cap-add NET_BIND_SERVICE`, or `securityContext.capabilities`.
 
 ## Users, Groups & Access
 
 ### What Is Root?
+
 Every Linux system has one special account called **root** (UID `0`). Root bypasses all permission checks — it can read, write, or delete any file, and run any command, regardless of ownership.
+
 - Normal users can only affect files they own (or have been granted access to)
 - Root can affect anything, which is powerful but dangerous — a typo as root can break the whole system
 - `sudo` lets a permitted user run a single command as root without switching accounts; `su`/`sudo -i` switch to being root fully
@@ -1416,7 +1343,7 @@ groupmod -n newname oldname      # rename a group
 gpasswd -a hitesh developers     # add existing user to a group
 ```
 
-### /etc/passwd, /etc/shadow, /etc/group
+### Account Files: /etc/passwd, /etc/shadow, /etc/group
 
 ```text
 /etc/passwd - one line per user, colon-separated:
@@ -1441,11 +1368,7 @@ chage -l hitesh        # show password expiry info
 chage -M 90 hitesh     # force password change every 90 days
 ```
 
-### /etc/shells & /etc/gshadow
-
-`/etc/shells` and `/etc/gshadow` are important system files related to user accounts, login shells, and groups.
-
-#### `/etc/shells` — Valid Login Shells
+#### /etc/shells — Valid Login Shells
 
 `/etc/shells` contains a list of shells that are considered valid login shells on the system. Programs such as `chsh` can use this list when changing a user's login shell.
 
@@ -1471,7 +1394,7 @@ grep -i "zsh" /etc/shells        # Check whether Zsh is listed
 
 > `/etc/shells` is a list of allowed shell paths; it is not the file that stores which shell a particular user currently uses. A user's configured login shell is stored in the final field of `/etc/passwd`.
 
-#### `/etc/gshadow` — Secure Group Information
+#### /etc/gshadow — Secure Group Information
 
 `/etc/gshadow` stores protected group information. It is similar to `/etc/group`, but contains security-sensitive group password and administrator/member information.
 
@@ -1504,11 +1427,11 @@ group_members     # Users who belong to the group
 
 #### Compare the Four Common Account Files
 
-| File           | Purpose                                                        |
-| -------------- | -------------------------------------------------------------- |
-| `/etc/passwd`  | Basic user account information                                 |
-| `/etc/shadow`  | Password hashes and password-aging information                 |
-| `/etc/group`   | Group names, GIDs, and group members                           |
+| File | Purpose |
+| --- | --- |
+| `/etc/passwd` | Basic user account information |
+| `/etc/shadow` | Password hashes and password-aging information |
+| `/etc/group` | Group names, GIDs, and group members |
 | `/etc/gshadow` | Protected group passwords and group administration information |
 
 ### /etc/services & /etc/nsswitch.conf
@@ -1537,8 +1460,8 @@ su - username       # switch user with full login environment (like a fresh logi
 sudo -i             # switch to root using YOUR password, full root login environment
 sudo -s             # switch to root shell but keep current environment
 ```
-**Interview Q&A:** *What's the core difference between `su` and `sudo`?*
-`su` switches you to another user's full session and requires **that user's password**. `sudo` runs a **single command as root** (or another user) using **your own password**, then returns you to your normal session — making it safer, more auditable (logged per-command), and more granular (admins can restrict exactly which commands a user may run via `/etc/sudoers`).
+
+**Interview Q&A — What's the core difference between `su` and `sudo`?** `su` switches you to another user's full session and requires **that user's password**. `sudo` runs a **single command as root** (or another user) using **your own password**, then returns you to your normal session — making it safer, more auditable (logged per-command), and more granular (admins can restrict exactly which commands a user may run via `/etc/sudoers`).
 
 ### who, w, last, lastlog
 
@@ -1552,6 +1475,7 @@ lastlog          # last login time for each user
 ### sudo — Superuser Do
 
 Allows a permitted user to run commands as root without fully switching to the root account.
+
 - Safer — limits damage from mistakes
 - Auditable — all `sudo` commands are logged in `/var/log/auth.log`
 - Granular — control which commands each user can run
@@ -1562,7 +1486,6 @@ sudo systemctl restart nginx  # Restart service
 sudo nano /etc/hosts          # Edit protected system file
 sudo -i                       # Switch to root shell (interactive)
 sudo -u postgres psql         # Run command as specific user (postgres)
-sudo !!                       # Re-run last command with sudo
 
 # Grant sudo access
 usermod -aG sudo hitesh       # Ubuntu/Debian: add user to sudo group
@@ -1572,14 +1495,18 @@ usermod -aG wheel hitesh      # RHEL/CentOS: add user to wheel group
 sudo -l          # List what the current user can run with sudo
 ```
 
-### sudoers — Controlling Who Can Run What
+(To re-run the previous command with sudo, use `sudo !!` — see Command History.)
+
+#### sudoers — Controlling Who Can Run What
 
 **Always edit with `visudo`** — it syntax-checks. A broken `/etc/sudoers` can lock everyone out of sudo.
+
 ```bash
 sudo visudo                         # edit main file
 sudo visudo -f /etc/sudoers.d/devops   # preferred: one drop-in per purpose (file mode must be 0440)
 sudo visudo -c                      # check syntax of all sudoers files
 ```
+
 ```text
 # user   hosts=(run-as-user:group)  commands
 hitesh   ALL=(ALL:ALL) ALL
@@ -1588,19 +1515,24 @@ deploy   ALL=(root) NOPASSWD: /usr/local/bin/deploy.sh
 Defaults use_pty
 Defaults logfile="/var/log/sudo.log"
 ```
+
 > `NOPASSWD: ALL` on a human account defeats the point of sudo. For automation, grant specific absolute-path commands. Never allow commands that give shells (`vi`, `less`, `find`, `python`) without `NOEXEC` — they escape to root.
 
-### PAM — Pluggable Authentication Modules (what sits behind login, sudo, sshd)
+### PAM — Pluggable Authentication Modules (What Sits Behind login, sudo, sshd)
 
 - Configs live in `/etc/pam.d/` (one file per service: `sshd`, `sudo`, `login`).
 - Common modules: `pam_unix` (passwords), `pam_faillock` (lockout after failures), `pam_pwquality` (password strength), `pam_limits` (applies `limits.conf`), `pam_google_authenticator` (TOTP MFA).
+
 ```bash
 faillock --user bob            # show failed attempts
 faillock --user bob --reset    # unlock the account
 ```
+
 > Edit PAM carefully and keep a root shell open: a bad PAM change can lock you out of every login path.
 
-### SSH — Keys, Config, Tunnels, Hardening
+## SSH
+
+### Keys and Basic Usage
 
 ```bash
 ssh-keygen -t ed25519 -C "hitesh@laptop"        # modern default key (RSA: -t rsa -b 4096)
@@ -1610,12 +1542,14 @@ ssh user@host 'df -h && uptime'                 # run a command, no interactive 
 ```
 
 **Permissions SSH insists on** (wrong modes → silent `Permission denied (publickey)`):
+
 ```bash
 chmod 700 ~/.ssh ; chmod 600 ~/.ssh/authorized_keys ~/.ssh/id_ed25519 ; chmod 644 ~/.ssh/id_ed25519.pub
 # Home directory must not be group/world-writable. On SELinux systems: restorecon -R ~/.ssh
 ```
 
-**`~/.ssh/config` — stop typing long commands**
+### \~/.ssh/config — Stop Typing Long Commands
+
 ```text
 Host bastion
   HostName 203.0.113.10
@@ -1632,9 +1566,11 @@ Host *
   ServerAliveInterval 60       # keepalives: stops idle NAT/firewalls dropping the session
   ServerAliveCountMax 3
 ```
+
 Now `ssh 10.20.100.15` just works, as do `scp` and `rsync -e ssh`.
 
-**Tunnels (port forwarding)**
+### Tunnels (Port Forwarding)
+
 ```bash
 ssh -L 5433:db.internal:5432 bastion -N     # local: localhost:5433 -> db.internal:5432 via bastion
 psql -h 127.0.0.1 -p 5433 -U app mydb
@@ -1643,17 +1579,20 @@ ssh -D 1080 bastion -N                      # dynamic SOCKS proxy: browser/curl 
 # -N = no remote command, -f = go to background
 ```
 
-**Agent and forwarding**
+### Agent and Forwarding
+
 ```bash
 eval "$(ssh-agent -s)" && ssh-add ~/.ssh/id_ed25519
 ssh -J bastion target       # preferred: ProxyJump. Your key never lands on the bastion
 ssh -A bastion              # agent forwarding: anyone with root on bastion can use your agent while connected. Avoid.
 ```
 
-**Host keys**
+### Host Keys
+
 `REMOTE HOST IDENTIFICATION HAS CHANGED` means the server was rebuilt or the IP was reused, **or** someone is intercepting. Verify, then `ssh-keygen -R host`. Don't set `StrictHostKeyChecking no` permanently.
 
-**Server hardening (`/etc/ssh/sshd_config`)**
+### Server Hardening (/etc/ssh/sshd\_config)
+
 ```text
 PermitRootLogin no
 PasswordAuthentication no
@@ -1663,21 +1602,22 @@ AllowUsers deploy hitesh          # or AllowGroups ssh-users
 ClientAliveInterval 300
 ClientAliveCountMax 2
 ```
+
 ```bash
 sudo sshd -t && sudo systemctl reload ssh   # validate BEFORE reload (service is `sshd` on RHEL). Keep your current session open and test a second one.
 sudo sshd -T | grep -Ei 'passwordauth|permitroot'   # EFFECTIVE config
 ```
+
 > `sshd` uses the **first** value it finds, and `Include /etc/ssh/sshd_config.d/*.conf` is at the top, so a drop-in (e.g. cloud-init's `50-cloud-init.conf` setting `PasswordAuthentication yes`) can silently override your edit. Always verify with `sshd -T`. Changing the port is obscurity, not security.
 
-**`Permission denied (publickey)` checklist**
+### Permission denied (publickey) Checklist
+
 1. Client: `ssh -vvv ...` shows which keys are offered and why they fail.
 2. Right username for the image (`ubuntu`, `ec2-user`, `azureuser`, `admin`)?
 3. Server log: `sudo journalctl -u ssh -f` (RHEL: `/var/log/secure`).
 4. Modes on `~/.ssh` and home directory; `authorized_keys` ends with a newline and has one key per line.
 5. `AllowUsers`/`AllowGroups`, `sshd -T`, SELinux context, full disk (sshd cannot write).
 6. Cloud: security group/NSG port 22 and a route to the instance; no access at all? Use SSM Session Manager / serial console.
-
----
 
 ## Searching & Text Processing
 
@@ -1695,6 +1635,7 @@ tail -F /var/log/app.log   # Follow mode + retry if file is recreated
 ```
 
 Practical use:
+
 ```bash
 # Watch nginx access log live
 tail -f /var/log/nginx/access.log
@@ -1715,7 +1656,7 @@ grep "pattern" *.log           # Search in all .log files
 ```
 
 | Flag | Description |
-|------|-------------|
+| --- | --- |
 | `-i` | Case-insensitive search |
 | `-r` | Recursive search in directories |
 | `-n` | Show line numbers |
@@ -1760,7 +1701,8 @@ grep -l "TODO" *.py                # Files containing TODO
 grep --color=auto "error" app.log
 ```
 
-Using grep with other commands:
+#### Using grep with Other Commands
+
 ```bash
 ps -ef | grep nginx                # Find running process
 history | grep docker              # Search command history
@@ -1770,7 +1712,8 @@ ls -l | grep ".txt"                # Filter files by extension
 cat /etc/passwd | grep root        # Find root user entry
 ```
 
-Common regex examples:
+#### Common Regex Examples
+
 ```bash
 grep "^root" /etc/passwd           # Starts with "root"
 grep "bash$" /etc/passwd           # Ends with "bash"
@@ -1782,8 +1725,8 @@ grep -E "colou?r" file.txt         # Match "color" or "colour"
 
 ### grep vs find — Searching Inside vs Searching For
 
-| | `grep` | `find` |
-|---|---|---|
+|  | `grep` | `find` |
+| --- | --- | --- |
 | Searches | The **contents** of files | The **files themselves**: name, type, size, time, owner, permissions |
 | Matches with | Regex on each line | Tests like `-name` (glob, not regex), `-size`, `-mtime`, `-perm` |
 | Output | Matching lines (or filenames with `-l`) | File paths |
@@ -1812,13 +1755,13 @@ find . -type f -name "*.conf" -print0 | xargs -0 grep -n "listen"   # safe with 
 Three flavors exist; the tool decides which one you get.
 
 | Tool | Flavor | Notes |
-|---|---|---|
+| --- | --- | --- |
 | `grep`, `sed` | BRE (basic) | `+ ? \| ( ) { }` need a backslash (GNU) |
 | `grep -E`, `sed -E`, `awk`, `egrep` | ERE (extended) | `+ ? \| ( ) { }` work unescaped |
 | `grep -P`, Python, JS, Java | PCRE-like | Adds `\d`, lazy `*?`, lookaheads, `\K` |
 
 | Syntax | Meaning |
-|---|---|
+| --- | --- |
 | `.` | Any one character |
 | `^` / `$` | Start / end of line |
 | `*` `+` `?` | 0 or more / 1 or more / 0 or 1 of the previous item |
@@ -1852,6 +1795,7 @@ wc -w file.txt   # Count words
 wc -m file.txt   # Count characters
 wc -c file.txt   # Count bytes
 ```
+
 > *What does `wc -l` return?* Total number of lines.
 
 ### sort / uniq
@@ -1862,6 +1806,7 @@ sort -r names.txt     # Reverse
 sort -n numbers.txt   # Numeric
 sort -u file.txt      # Remove duplicates
 ```
+
 > *sort vs sort -n?* `sort` is alphabetical, `sort -n` is numeric.
 
 ```bash
@@ -1874,6 +1819,7 @@ sort file.txt | uniq
 ```
 
 Example:
+
 ```text
 Input:              Output (uniq):        Output (uniq -c):
 apple                apple                 2 apple
@@ -1891,8 +1837,9 @@ cut [OPTIONS] file
 cut -d: -f1 /etc/passwd    # Extract first field (delimiter ":")
 cut -d, -f2 employee.csv   # CSV example: extract 2nd field
 ```
+
 | Option | Meaning |
-|----------|----------|
+| --- | --- |
 | `-d` | Delimiter |
 | `-f` | Field |
 
@@ -1907,6 +1854,7 @@ awk '{print $NF}'                  # Print last column (NF = Number of Fields)
 awk '{sum+=$2} END {print sum}'    # Sum numbers
 awk '$3>100'                       # Filter
 ```
+
 > *Why is awk powerful?* It can filter, calculate, format, search, parse, and generate reports.
 
 #### awk Structure and Built-in Variables
@@ -1916,20 +1864,20 @@ awk 'BEGIN { before input }  pattern { per matching record }  END { after input 
 ```
 
 | Variable | Meaning | Default |
-|---|---|---|
+| --- | --- | --- |
 | `FS` | Input field separator (same as `-F`) | whitespace |
 | `OFS` | Output field separator (used by `print a, b`) | space |
 | `RS` | Input **record** separator | newline |
 | `ORS` | Output record separator | newline |
-| `NR` | Record number, across all files | |
-| `FNR` | Record number in the current file | |
-| `NF` | Number of fields in this record | |
-| `FILENAME` | Current input file | |
+| `NR` | Record number, across all files |  |
+| `FNR` | Record number in the current file |  |
+| `NF` | Number of fields in this record |  |
+| `FILENAME` | Current input file |  |
 | `OFMT` | Number-to-string format used by `print` | `%.6g` |
 | `CONVFMT` | Number-to-string format for concatenation and array subscripts | `%.6g` |
 | `SUBSEP` | Joins the indexes in `a[i,j]` | `\034` |
-| `RSTART`, `RLENGTH` | Set by `match()` | |
-| `ENVIRON`, `ARGV`, `ARGC` | Environment variables, command-line arguments | |
+| `RSTART`, `RLENGTH` | Set by `match()` |  |
+| `ENVIRON`, `ARGV`, `ARGC` | Environment variables, command-line arguments |  |
 
 #### Controlling Number Conversion: OFMT, CONVFMT, printf
 
@@ -1952,8 +1900,8 @@ echo "10 9" | awk '{ print ($1 > $2) }'       # 1   input fields that look numer
 awk 'BEGIN { print ("10" > "9") }'            # 0   string constants compare as text
 ```
 
-* `printf "%.2f"` **rounds**. To truncate (as in the scores exercise): `awk '{s+=$2; n++} END {printf "%.2f\n", int(s/n*100)/100}'`
-* Hex strings like `0x1A` read from input are treated differently by different awks. In gawk, `strtonum("0x1A")` gives 26.
+- `printf "%.2f"` **rounds**. To truncate (as in the scores exercise): `awk '{s+=$2; n++} END {printf "%.2f\n", int(s/n*100)/100}'`
+- Hex strings like `0x1A` read from input are treated differently by different awks. In gawk, `strtonum("0x1A")` gives 26.
 
 #### RS — Record Separator
 
@@ -1963,8 +1911,8 @@ printf 'a,b,c\n' | awk 'BEGIN { RS="," } { print NR": "$0 }'   # last record is 
 awk 'BEGIN { RS=""; FS="\n" } { print "Record " NR ": " $1 }' file   # paragraph mode
 ```
 
-* `RS=""` = paragraph mode: blank lines separate records, and newline also separates fields
-* A multi-character `RS` as a regex is a gawk/mawk extension (POSIX uses only the first character); gawk stores the matched text in `RT`
+- `RS=""` = paragraph mode: blank lines separate records, and newline also separates fields
+- A multi-character `RS` as a regex is a gawk/mawk extension (POSIX uses only the first character); gawk stores the matched text in `RT`
 
 #### OFS and Rebuilding a Line
 
@@ -2031,7 +1979,7 @@ sed 's/[0-9]/X/g'                  # Replace using regex
 *sed vs awk:*
 
 | sed | awk |
-|------|------|
+| --- | --- |
 | Stream editor | Programming language |
 | Best for replacing text | Best for parsing structured data |
 | Line-oriented editing | Field-oriented processing |
@@ -2046,16 +1994,16 @@ sed [options] 'address command' file
 ```
 
 | Option | Meaning |
-|---|---|
+| --- | --- |
 | `-n` | Silent: print only what a command (`p`) prints explicitly |
 | `-i` / `-i.bak` | Edit the file in place / in place with a backup copy |
 | `-e` | Add a script piece; use several `-e` or separate with `;` |
 | `-f script.sed` | Read commands from a file |
-| `-E` (or `-r`) | Extended regex: `+ ? | ( )` work without backslashes |
+| `-E` (or `-r`) | Extended regex: `+ ? \| ( )` work without backslashes |
 | `-s` | Treat each input file separately (so `$` and line numbers restart per file) |
 | `-z` | GNU: records are separated by NUL, not newline (the whole file becomes one "line") |
 
-#### Addresses (choosing lines)
+#### Addresses (Choosing Lines)
 
 ```bash
 sed -n '3p' f               # line 3
@@ -2074,10 +2022,10 @@ sed '/foo/s/a/b/g' f        # run s/// only on lines matching foo
 
 > A range with a regex end (`/start/,/end/`) runs to the end of the file if "end" never appears.
 
-#### Common Commands
+#### Common sed Commands
 
 | Command | What it does | Example |
-|---|---|---|
+| --- | --- | --- |
 | `p` | Print the line | `sed -n '/ERROR/p' f` |
 | `d` | Delete the line | `sed '/^#/d' f` |
 | `s` | Substitute | `sed 's/a/b/g' f` |
@@ -2094,7 +2042,7 @@ sed '/foo/s/a/b/g' f        # run s/// only on lines matching foo
 
 > `a`, `i`, `c` with text on the same line (`1i text`) are GNU shortcuts. POSIX/BSD sed wants `1i\` followed by a newline and then the text.
 
-#### s Command: Flags and Special Characters
+#### The s Command: Flags and Special Characters
 
 ```bash
 sed 's/a/b/' f              # first match on each line
@@ -2122,7 +2070,7 @@ echo "HELLO" | sed 's/.*/\L&/'                  # hello
 echo "hello world" | sed 's/\b./\u&/g'          # Hello World   \u = next char uppercase
 ```
 
-#### Everyday One-Liners
+#### Everyday sed One-Liners
 
 ```bash
 sed '1d' f                         # delete the first line (skip a header)
@@ -2144,6 +2092,13 @@ sed '$!N;s/\n/ /' f                # join lines in pairs
 sed -n '1!G;h;$p' f                # reverse line order (like tac)
 ```
 
+Real-world sed examples:
+
+```bash
+sed 's/Linux/Ubuntu/g' input.txt > output.txt     # Replace text and save to a new file
+sed -i 's/http:/https:/g' config.conf             # Replace "http" with "https" in a config file
+```
+
 ### tr — Translate Characters
 
 ```bash
@@ -2160,7 +2115,41 @@ Extracts printable strings from binary files.
 strings data.txt | grep "==="        # Shows human-readable strings preceded by several '=' characters
 ```
 
-### Common Command Combinations
+### xargs
+
+Many commands (`rm`, `chmod`, `mkdir`) don't read from stdin — they only accept arguments directly on the command line. `xargs` bridges that gap: it takes lines from stdin and converts them into arguments for another command.
+
+```bash
+find . -name "*.tmp" | xargs rm              # delete every .tmp file found
+echo "file1.txt file2.txt" | xargs touch     # create both files
+cat urls.txt | xargs -n 1 curl -O            # download each URL, one at a time
+```
+
+> Why not just pipe directly? This does **NOT** work: `find . -name "*.tmp" | rm` — `rm` doesn't read stdin, it needs filenames as arguments, not piped text.
+
+| Flag | Purpose |
+| --- | --- |
+| `-n N` | Pass only N arguments per command execution |
+| `-I {}` | Placeholder for each item (needed when the item isn't the last argument) |
+| `-P N` | Run N processes in parallel |
+| `-0` | Use null-byte separation (pairs with `find -print0`, safest for filenames with spaces) |
+
+```bash
+# Unsafe - breaks on filenames with spaces
+find . -name "*.log" | xargs rm
+
+# Safe version
+find . -name "*.log" -print0 | xargs -0 rm
+
+# Using -I {} when the filename isn't the last argument
+find . -name "*.jpg" | xargs -I {} cp {} /backup/
+# {} is replaced by each filename in turn
+
+# Real-world example - kill all processes matching a name
+ps aux | grep node | awk '{print $2}' | xargs kill -9
+```
+
+### Common Command Combinations and Real-World Examples
 
 ```bash
 # Find duplicate usernames
@@ -2168,9 +2157,6 @@ cut -d: -f1 /etc/passwd | sort | uniq
 
 # Count unique entries
 sort file.txt | uniq | wc -l
-
-# Replace text and save
-sed 's/Linux/Ubuntu/g' input.txt > output.txt
 
 # Print first column then sort
 awk '{print $1}' employees.txt | sort
@@ -2180,20 +2166,19 @@ sort file.txt | uniq -c
 
 # Find top 10 IPs with failed SSH attempts
 cat /var/log/auth.log | grep "Failed" | awk '{print $11}' | sort | uniq -c | sort -rn | head -10
+
+# Find unique IP addresses in a log
+awk '{print $1}' access.log | sort | uniq
+
+# Backup a project / rename a log file
+cp -r myproject/ backup/
+mv app.log app.log.old
+
+# View a large log file
+less /var/log/syslog
 ```
 
-### Real-World Text-Processing Examples
-
-```bash
-cp -r myproject/ backup/                       # Backup a project
-mv app.log app.log.old                         # Rename a log file
-rm -rf /tmp/project/*                          # Delete temporary files
-less /var/log/syslog                           # View a large log file
-awk '{print $1}' access.log | sort | uniq      # Find unique IP addresses in a log
-sed -i 's/http:/https:/g' config.conf          # Replace "http" with "https" in a config file
-```
-
-### jq — JSON on the Command Line (essential for cloud and Kubernetes work)
+### jq — JSON on the Command Line (Essential for Cloud and Kubernetes Work)
 
 ```bash
 echo '{"name":"app","ports":[80,443],"env":{"tier":"prod"}}' > a.json
@@ -2211,6 +2196,7 @@ aws ec2 describe-instances | jq -r '.Reservations[].Instances[] | [.InstanceId, 
 kubectl get pods -o json | jq -r '.items[] | select(.status.phase!="Running") | .metadata.name'
 curl -s https://api.github.com/repos/jqlang/jq | jq '{stars: .stargazers_count, lang: .language}'
 ```
+
 Use `yq` for the same job on YAML (Kubernetes manifests, Pulumi config).
 
 ### More Text Utilities
@@ -2239,47 +2225,64 @@ timeout 10s ./slow-cmd          # kill after 10 s (exit 124 on timeout)
 /usr/bin/time -v ./cmd          # runtime + peak memory (Maximum resident set size) + page faults
 ```
 
----
-
 ## Networking
 
+### Essential Networking Commands
+
+#### Connectivity Test
+
 ```bash
-# Basic connectivity test
 ping google.com             # Send ICMP packets continuously
 ping -c 4 google.com        # Send only 4 packets
 ping -i 2 google.com        # Interval 2 seconds between pings
+```
 
-# IP configuration
+#### IP Configuration
+
+```bash
 ip addr show                # Show all network interfaces and IPs
 ip addr show eth0           # Show specific interface
 ip link show                # Show network interfaces and status
 hostname -I                 # Display all assigned IP addresses
 hostname -i                 # Display host IP address
 ifconfig                    # Older alternative (may need net-tools) — deprecated, ip addr preferred
+ip -br addr                 # Brief IP address summary
+```
 
-# Routing
+#### Routing
+
+```bash
 ip route show               # Show routing table
 route -n                    # Show routing table (numeric)
+netstat -rn                 # Show routing table
 traceroute google.com       # Show packet path to destination
 tracepath google.com        # Similar to traceroute
+```
 
-# Port and connection monitoring
+#### Port and Connection Monitoring
+
+```bash
 ss -tulnp                   # Show listening ports (modern)
 ss -s                       # Summary statistics
 ss -tp                      # TCP connections with process names
 ss -tun                     # Show all TCP/UDP connections
 netstat -tulnp              # Show listening ports (older)
-netstat -rn                 # Show routing table
 netstat -i                  # Show network interface statistics
+```
 
-# DNS lookup
+#### DNS Lookup
+
+```bash
 nslookup google.com         # DNS query
 dig google.com              # Detailed DNS query
 dig google.com +short       # Show only the IP address
 host google.com             # Simple DNS lookup
 cat /etc/resolv.conf        # View configured DNS servers
+```
 
-# Test specific ports
+#### Test Specific Ports
+
+```bash
 nc -zv google.com 443                          # Check if TCP port 443 is open
 
 # Send data to a port
@@ -2293,7 +2296,7 @@ cat /etc/bandit_pass/bandit15 | openssl s_client -connect localhost:30001 -quiet
 ```
 
 | Part | Meaning |
-| ----------- | ------------------------- |
+| --- | --- |
 | `openssl` | OpenSSL command-line tool |
 | `s_client` | SSL/TLS client |
 | `-connect` | Connect to a server |
@@ -2301,45 +2304,39 @@ cat /etc/bandit_pass/bandit15 | openssl s_client -connect localhost:30001 -quiet
 | `30001` | Server port |
 | `-quiet` | reduce/suppress extra TLS connection information |
 
-```bash
-# Download a webpage (test HTTP/HTTPS)
-curl https://google.com     # Fetch webpage
-curl -I https://google.com  # Show only HTTP headers
-wget https://example.com    # Download a file
+#### ARP and Interface Statistics
 
-# ARP (Address Resolution Protocol)
+```bash
 arp -a                      # Show ARP cache
 ip neigh                    # Modern replacement for arp
 
-# Network interface statistics
 ip -s link show eth0        # Packet statistics
-ip -br addr                 # Brief IP address summary
 ethtool eth0                # Display NIC speed, duplex, driver info
+```
 
-# Socket and process information
+#### Sockets and Processes Using the Network
+
+```bash
 lsof -i                     # List processes using network
 lsof -i :80                 # Processes using port 80
 fuser 8080/tcp               # Process using TCP port 8080
+```
 
-# Firewall
-iptables -L                 # List iptables firewall rules
-firewall-cmd --list-all     # Show firewalld configuration (RHEL/CentOS)
-ufw status                  # Show UFW firewall status (Ubuntu)
+#### Network Services, Hostname and Live Monitoring
 
-# Network services
+```bash
 systemctl status NetworkManager    # Check NetworkManager
 systemctl status networking        # Check networking service (Debian/Ubuntu)
 
-# View hosts configuration
 cat /etc/hosts                     # Local hostname mappings
 hostname                           # Display hostname
 hostnamectl                        # Show hostname and system information
 hostnamectl set-hostname newname   # Change system hostname permanently
 
-# Live network monitoring
 watch -n 1 ss -tuln         # Refresh listening ports every second
 watch -n 2 ip addr          # Watch IP address changes
 ```
+
 ### curl — Transfer Data from URLs
 
 `curl` is a command-line tool for transferring data to or from URLs. It is commonly used for HTTP/HTTPS requests, APIs, downloading content, and testing web services.
@@ -2353,97 +2350,64 @@ curl -O https://example.com/file.txt  # Save using the remote filename
 
 #### Common Options
 
-```bash
-curl -I https://example.com
-```
-
-`-I` requests headers only.
+| Option | Purpose |
+| --- | --- |
+| `-I` | Request headers only |
+| `-L` | Follow HTTP redirects |
+| `-o output.html` | Write the response body to the specified filename |
+| `-O` | Save the file using its remote filename |
+| `-s` | Run silently and suppress the progress meter |
+| `-v` | Display detailed request and connection information, useful for troubleshooting |
+| `-H` | Add an HTTP request header |
 
 ```bash
 curl -L https://example.com
-```
-
-`-L` follows HTTP redirects.
-
-```bash
-curl -o output.html https://example.com
-```
-
-`-o` writes the response body to the specified filename.
-
-```bash
-curl -O https://example.com/file.txt
-```
-
-`-O` saves the file using its remote filename.
-
-```bash
 curl -s https://example.com
-```
-
-`-s` runs silently and suppresses the progress meter.
-
-```bash
 curl -v https://example.com
+curl -H "Content-Type: application/json" https://api.example.com/users     # API example
 ```
-
-`-v` displays detailed request and connection information, useful for troubleshooting.
-
-#### API Example
-
-```bash
-curl -H "Content-Type: application/json" https://api.example.com/users
-```
-
-`-H` adds an HTTP request header.
 
 > `curl` is especially useful when you need to inspect HTTP requests, response headers, APIs, or troubleshoot connectivity.
+
+#### Debugging with curl
+
+```bash
+curl -sS -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\n' https://example.com
+curl --resolve example.com:443:203.0.113.10 https://example.com   # test a new server before changing DNS
+curl -H 'Host: devops-app.local' http://10.0.0.5/                 # hit an ingress/vhost by IP
+curl -X POST -H 'Content-Type: application/json' -d @body.json https://api.example.com/items
+curl -H "Authorization: Bearer $TOKEN" https://api.example.com/me
+curl --connect-timeout 3 --max-time 10 --retry 3 -fsSL https://example.com/install.sh
+curl -k https://self-signed.local    # skip TLS verification: diagnosis only, never in scripts
+```
 
 ### wget — Download Files
 
 `wget` is primarily used to download files from HTTP, HTTPS, and other supported protocols.
 
 ```bash
-wget https://example.com/file.tar.gz
+wget https://example.com/file.tar.gz        # downloads the file to the current directory
+wget https://example.com                    # download a file/page
 ```
-
-This downloads the file to the current directory.
 
 #### Common Options
 
 ```bash
-wget -O output.tar.gz https://example.com/file.tar.gz
+wget -O output.tar.gz https://example.com/file.tar.gz   # -O saves the download using the specified filename
+wget -c https://example.com/large.iso                   # -c resumes a partially completed download
+wget -q https://example.com/file.txt                    # -q runs quietly
+wget -P /tmp https://example.com/file.txt               # -P specifies the directory in which to save the file
 ```
 
-`-O` saves the download using the specified filename.
+### curl vs wget
 
-```bash
-wget -c https://example.com/large.iso
-```
-
-`-c` resumes a partially completed download.
-
-```bash
-wget -q https://example.com/file.txt
-```
-
-`-q` runs quietly.
-
-```bash
-wget -P /tmp https://example.com/file.txt
-```
-
-`-P` specifies the directory in which to save the downloaded file.
-
-#### curl vs wget
-
-| Feature               | `curl`          | `wget`                |
-| --------------------- | --------------- | --------------------- |
-| HTTP requests/APIs    | Excellent       | More download-focused |
-| Download files        | Yes             | Yes                   |
-| Resume downloads      | Yes             | Yes                   |
-| Inspect headers       | Very convenient | More limited          |
-| Recursive downloading | No              | Yes                   |
+| Feature | `curl` | `wget` |
+| --- | --- | --- |
+| HTTP requests/APIs | Excellent | More download-focused |
+| Download files | Yes | Yes |
+| Resume downloads | Yes | Yes |
+| Inspect headers | Very convenient | More limited |
+| Recursive downloading | No | Yes |
 
 > Use `curl` when working with HTTP requests and APIs; use `wget` when the main task is downloading files or recursively retrieving web content.
 
@@ -2452,76 +2416,25 @@ wget -P /tmp https://example.com/file.txt
 `dig` (Domain Information Groper) is a command-line DNS troubleshooting and lookup tool. It queries DNS servers and displays detailed information about DNS records.
 
 ```bash
-dig example.com
-```
+dig example.com                 # perform a DNS lookup and display the DNS response
 
-This performs a DNS lookup and displays the DNS response.
+dig example.com +short          # Show only the concise answer, such as an IP address
+dig example.com A               # Query the IPv4 A record
+dig example.com AAAA            # Query the IPv6 AAAA record
+dig example.com MX              # Query mail-server (MX) records
+dig example.com NS              # Query authoritative name-server (NS) records
+dig example.com TXT             # Query TXT records
 
-#### Common Queries
+dig @8.8.8.8 example.com        # Query a specific DNS server
+dig -x 8.8.8.8                  # Reverse DNS lookup: find the hostname associated with an IP address
 
-```bash
-dig example.com +short
-```
-
-Show only the concise answer, such as an IP address.
-
-```bash
-dig example.com A
-```
-
-Query the IPv4 `A` record.
-
-```bash
-dig example.com AAAA
-```
-
-Query the IPv6 `AAAA` record.
-
-```bash
-dig example.com MX
-```
-
-Query mail-server (`MX`) records.
-
-```bash
-dig example.com NS
-```
-
-Query authoritative name-server (`NS`) records.
-
-```bash
-dig example.com TXT
-```
-
-Query `TXT` records.
-
-#### Query a Specific DNS Server
-
-```bash
-dig @8.8.8.8 example.com
-```
-
-This sends the DNS query to the specified DNS server.
-
-#### Reverse DNS Lookup
-
-```bash
-dig -x 8.8.8.8
-```
-
-Attempts to find the hostname associated with an IP address.
-
-#### Useful Options
-
-```bash
-dig +short example.com       # Concise answer
-dig +trace example.com       # Trace DNS resolution from the root
-dig +stats example.com       # Show query statistics
+dig +trace example.com          # Trace DNS resolution from the root
+dig +stats example.com          # Show query statistics
 ```
 
 > `dig` is primarily a DNS diagnostic tool. For a quick basic lookup, `host` or `nslookup` may produce simpler output.
 
-### Firewall (ufw / iptables)
+### Firewall (ufw / iptables / firewalld)
 
 ```bash
 # UFW (Ubuntu)
@@ -2532,9 +2445,13 @@ ufw deny 3306
 ufw enable
 
 # iptables
-iptables -L -n                 # List rules
+iptables -L                    # List iptables firewall rules
+iptables -L -n                 # List rules (numeric)
 iptables -A INPUT -p tcp --dport 80 -j ACCEPT   # Allow port 80
 iptables -A INPUT -j DROP      # Drop all other input
+
+# firewalld (RHEL/CentOS)
+firewall-cmd --list-all        # Show firewalld configuration
 ```
 
 ### ifconfig vs ip addr
@@ -2556,6 +2473,7 @@ ip route add 10.0.0.0/8 via 192.168.1.254
 ip route get 8.8.8.8            # which route/interface/source IP would be used? (best routing debug command)
 ip link set eth0 up
 ```
+
 ```yaml
 # Ubuntu: /etc/netplan/01-static.yaml  (chmod 600)
 network:
@@ -2570,6 +2488,7 @@ network:
       nameservers:
         addresses: [1.1.1.1, 8.8.8.8]
 ```
+
 ```bash
 sudo netplan try      # applies, auto-rolls back in 120 s if you lose connectivity (use this over SSH!)
 sudo netplan apply
@@ -2579,7 +2498,7 @@ nmcli con mod eth0 ipv4.method manual ipv4.addresses 192.168.1.50/24 ipv4.gatewa
 nmcli con up eth0
 ```
 
-### DNS: What Your Apps See vs What `dig` Sees
+### DNS: What Your Apps See vs What dig Sees
 
 ```bash
 getent hosts example.com     # uses nsswitch.conf order (files -> dns): what applications actually get
@@ -2588,19 +2507,8 @@ resolvectl status            # per-interface DNS servers (systemd-resolved)
 resolvectl query example.com
 ls -l /etc/resolv.conf       # often a symlink to the 127.0.0.53 stub resolver
 ```
+
 > If `dig` works but the app fails (or the reverse), the difference is `/etc/hosts`, `nsswitch.conf`, search domains, or a local resolver. In Kubernetes, `ndots:5` in `resolv.conf` makes short names trigger several lookups before the real one.
-
-### curl for Debugging
-
-```bash
-curl -sS -o /dev/null -w 'dns=%{time_namelookup} connect=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total} code=%{http_code}\n' https://example.com
-curl --resolve example.com:443:203.0.113.10 https://example.com   # test a new server before changing DNS
-curl -H 'Host: devops-app.local' http://10.0.0.5/                 # hit an ingress/vhost by IP
-curl -X POST -H 'Content-Type: application/json' -d @body.json https://api.example.com/items
-curl -H "Authorization: Bearer $TOKEN" https://api.example.com/me
-curl --connect-timeout 3 --max-time 10 --retry 3 -fsSL https://example.com/install.sh
-curl -k https://self-signed.local    # skip TLS verification: diagnosis only, never in scripts
-```
 
 ### Packet Capture, Path, and Socket Triage
 
@@ -2617,7 +2525,7 @@ ss -tan | awk 'NR>1{print $1}' | sort | uniq -c                  # count of sock
 ### Layer-by-Layer Troubleshooting Ladder
 
 | Step | Question | Command |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Is the link up? | `ip -br link` |
 | 2 | Do I have an IP? | `ip -br addr` |
 | 3 | Where does traffic go? | `ip route get <dst>` |
@@ -2635,51 +2543,30 @@ sudo iptables -t nat -A POSTROUTING -s 10.0.1.0/24 -o eth0 -j MASQUERADE   # wha
 nft list ruleset                       # nftables is the modern backend; `iptables` is often a shim over it
 sysctl net.ipv4.ip_local_port_range   # ephemeral ports (default 32768-60999)
 ```
-> `Cannot assign requested address` on outbound connections = ephemeral-port exhaustion (many short connections to one destination, often behind NAT). Check `ss -s` for TIME_WAIT counts, reuse connections (keep-alive/pooling) before touching kernel tunables.
 
-### File Transfer (`scp` / `rsync`)
+> `Cannot assign requested address` on outbound connections = ephemeral-port exhaustion (many short connections to one destination, often behind NAT). Check `ss -s` for TIME\_WAIT counts, reuse connections (keep-alive/pooling) before touching kernel tunables.
+
+### File Transfer (scp / rsync)
 
 #### scp — Secure Copy
 
 `scp` copies files between machines over SSH. It is useful for straightforward file transfers when an SSH connection is available.
 
 ```bash
-scp file.txt user@server:/path/
+scp file.txt user@server:/path/               # copy a local file to a server
+scp user@server:/path/file.txt .              # copy a remote file to the local machine
+scp -r folder/ user@server:/path/             # copy a directory recursively
+scp -P 2222 file.txt user@server:/path/       # use a custom SSH port
+scp -i ~/.ssh/id_ed25519 file.txt user@server:/path/   # use a specific SSH private key
 ```
 
-Copy a remote file to the local machine:
-
-```bash
-scp user@server:/path/file.txt .
-```
-
-Copy a directory recursively:
-
-```bash
-scp -r folder/ user@server:/path/
-```
-
-Use a custom SSH port:
-
-```bash
-scp -P 2222 file.txt user@server:/path/
-```
-
-Use a specific SSH private key:
-
-```bash
-scp -i ~/.ssh/id_ed25519 file.txt user@server:/path/
-```
-
-#### Important `scp` Options
-
-| Option | Purpose                                    |
-| ------ | ------------------------------------------ |
-| `-r`   | Copy directories recursively               |
-| `-P`   | Specify SSH port                           |
-| `-i`   | Use a specific private key                 |
-| `-p`   | Preserve file modification times and modes |
-| `-q`   | Suppress progress information              |
+| Option | Purpose |
+| --- | --- |
+| `-r` | Copy directories recursively |
+| `-P` | Specify SSH port |
+| `-i` | Use a specific private key |
+| `-p` | Preserve file modification times and modes |
+| `-q` | Suppress progress information |
 
 #### rsync — Synchronize Files
 
@@ -2687,39 +2574,13 @@ scp -i ~/.ssh/id_ed25519 file.txt user@server:/path/
 
 ```bash
 rsync -av source/ user@server:/destination/
+
+rsync -a source/ destination/              # -a archive mode: preserves important file attributes and recursively copies directories
+rsync -v source/ destination/              # -v shows what is being transferred
+rsync -z source/ user@server:/destination/ # -z compresses data during transfer
+rsync -n -av source/ destination/          # -n dry run: shows what would happen without changing the destination
+rsync -av --delete source/ destination/    # --delete removes destination files that no longer exist in the source
 ```
-
-Common options:
-
-```bash
-rsync -a source/ destination/
-```
-
-`-a` enables archive mode, preserving important file attributes and recursively copying directories.
-
-```bash
-rsync -v source/ destination/
-```
-
-`-v` shows what is being transferred.
-
-```bash
-rsync -z source/ user@server:/destination/
-```
-
-`-z` compresses data during transfer.
-
-```bash
-rsync -n -av source/ destination/
-```
-
-`-n` performs a dry run — it shows what would happen without actually changing the destination.
-
-```bash
-rsync -av --delete source/ destination/
-```
-
-`--delete` removes destination files that no longer exist in the source.
 
 > `--delete` is powerful and potentially destructive. Use a dry run first:
 >
@@ -2729,18 +2590,18 @@ rsync -av --delete source/ destination/
 
 #### scp vs rsync
 
-| Feature                     | `scp` | `rsync`   |
-| --------------------------- | ----- | --------- |
-| Simple file copy            | Yes   | Yes       |
-| Directory transfer          | Yes   | Yes       |
-| Incremental synchronization | No    | Yes       |
-| Dry run                     | No    | Yes       |
-| Efficient repeated backups  | Basic | Excellent |
-| SSH support                 | Yes   | Yes       |
+| Feature | `scp` | `rsync` |
+| --- | --- | --- |
+| Simple file copy | Yes | Yes |
+| Directory transfer | Yes | Yes |
+| Incremental synchronization | No | Yes |
+| Dry run | No | Yes |
+| Efficient repeated backups | Basic | Excellent |
+| SSH support | Yes | Yes |
 
 > Use `scp` for a simple one-time copy. Use `rsync` when repeatedly synchronizing directories or creating backups.
 
-### Apache HTTP Server — `httpd` and `httpd.conf`
+### Apache HTTP Server — httpd and httpd.conf
 
 Apache HTTP Server is web-server software that serves web pages over HTTP and HTTPS.
 
@@ -2750,31 +2611,23 @@ Apache HTTP Server is web-server software that serves web pages over HTTP and HT
 
 **1. Install Apache**
 
-Ubuntu/Debian:
-
 ```bash
+# Ubuntu/Debian
 sudo apt update
 sudo apt install apache2
-```
 
-RHEL/Fedora-family systems:
-
-```bash
+# RHEL/Fedora-family systems
 sudo dnf install httpd
 ```
 
 **2. Start and enable the service**
 
-Ubuntu/Debian:
-
 ```bash
+# Ubuntu/Debian
 sudo systemctl enable --now apache2
 sudo systemctl status apache2
-```
 
-RHEL-based systems:
-
-```bash
+# RHEL-based systems
 sudo systemctl enable --now httpd
 sudo systemctl status httpd
 ```
@@ -2813,21 +2666,15 @@ Open `http://localhost` in a browser on the server, or use the server's reachabl
 
 **6. Apply configuration changes**
 
-Ubuntu/Debian:
-
 ```bash
+# Ubuntu/Debian
 sudo apache2ctl configtest && sudo systemctl reload apache2
-```
 
-RHEL-based systems:
-
-```bash
+# RHEL-based systems
 sudo httpd -t && sudo systemctl reload httpd
 ```
 
 > `httpd.conf` is a configuration file, not a command. Make a backup before editing, test the configuration, and only reload the service after the test succeeds. HTTPS additionally requires TLS configuration and a certificate.
-
----
 
 ## Archives & Compression
 
@@ -2836,7 +2683,7 @@ sudo httpd -t && sudo systemctl reload httpd
 Bundles multiple files into a single archive (and optionally compresses it).
 
 | Flag | Meaning |
-|------|---------|
+| --- | --- |
 | `-c` | Create archive |
 | `-x` | Extract archive |
 | `-v` | Verbose (show progress) |
@@ -2892,6 +2739,7 @@ bunzip2 data.bz2
 ```
 
 Check the file type first to know which to use:
+
 ```bash
 file data
 # data: gzip compressed data     -> use gunzip data.gz
@@ -2899,15 +2747,13 @@ file data
 ```
 
 | Command | File Extension | Used For |
-| --------- | -------------- | ---------------------- |
+| --- | --- | --- |
 | `gunzip` | `.gz` | Gzip-compressed files |
 | `bunzip2` | `.bz2` | Bzip2-compressed files |
 
----
-
 ## Package Management
 
-### `apt` vs `apt-get` — What Do They Mean?
+### apt vs apt-get — What Do They Mean?
 
 Both `apt` and `apt-get` manage software packages on Debian-based Linux distributions such as Ubuntu. They download package information, install software, and handle dependencies.
 
@@ -2955,7 +2801,7 @@ This refreshes the package index and installs `tree` only if the update succeeds
 **Remember:**
 
 | Command | Purpose |
-|---|---|
+| --- | --- |
 | `apt update` | Refresh package indexes |
 | `apt upgrade` | Upgrade installed packages |
 | `apt install package` | Install a package |
@@ -2965,10 +2811,12 @@ This refreshes the package index and installs `tree` only if the update succeeds
 
 > `apt update` does not mean updating the entire operating system. Use `apt upgrade` to upgrade installed packages.
 
+### apt vs yum / dnf
+
 `apt` and `yum`/`dnf` install, update, and remove software on Linux.
 
 | Feature | `apt` | `yum` / `dnf` |
-|---------|-------|---------------|
+| --- | --- | --- |
 | Distribution | Debian, Ubuntu | RHEL, CentOS, Fedora |
 | Package format | `.deb` | `.rpm` |
 | Package repos | APT repositories | YUM/DNF repositories |
@@ -2996,14 +2844,12 @@ yum info nginx                # Package details
 dnf install nginx             # dnf is modern replacement for yum
 ```
 
----
-
 ### Software Installation Methods
 
 Software on Linux can come from a repository (managed by the package manager) or from a file you download yourself. Which one you use decides who tracks dependencies, updates, and removal.
 
 | Method | Format | Tool | Dependencies Resolved | Typical Use |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Repository install | none (by name) | `apt`, `dnf` | Yes | Default, preferred |
 | Debian package | `.deb` | `dpkg`, `apt` | Only with `apt install ./file.deb` | Vendor downloads (Chrome, VS Code, Zoom) |
 | RPM package | `.rpm` | `rpm`, `dnf`, `yum` | Only with `dnf install ./file.rpm` | Vendor downloads on RHEL/Fedora |
@@ -3043,7 +2889,7 @@ dpkg --print-architecture     # amd64, arm64 (Debian/Ubuntu)
 ```
 
 | `uname -m` | Package Name Usually Says |
-|---|---|
+| --- | --- |
 | `x86_64` | `amd64`, `x86_64` |
 | `aarch64` | `arm64`, `aarch64` |
 
@@ -3118,7 +2964,7 @@ sudo rpm -e app                # Low-level remove
 ### dpkg vs rpm Comparison
 
 | Task | Debian/Ubuntu | RHEL/Fedora |
-|---|---|---|
+| --- | --- | --- |
 | Install local file | `apt install ./f.deb` | `dnf install ./f.rpm` |
 | Low-level install | `dpkg -i` | `rpm -ivh` |
 | List installed | `dpkg -l` | `rpm -qa` |
@@ -3139,7 +2985,7 @@ ls                               # Look for README, INSTALL, configure, Makefile
 ```
 
 | What You See After Extracting | Type | Next Step |
-|---|---|---|
+| --- | --- | --- |
 | `bin/`, `lib/`, ready-made executable | Prebuilt binary | Move to a permanent location and add to PATH |
 | `configure`, `Makefile`, `src/` | Source code | Compile and install |
 | `install.sh` | Installer script | Read it first, then run it |
@@ -3174,7 +3020,7 @@ sudo make install                                # Copy built files into place
 ```
 
 | Step | Purpose |
-|---|---|
+| --- | --- |
 | `./configure` | Detects libraries and tools, generates a `Makefile`; fails when dependencies are missing |
 | `make` | Compiles the source into binaries |
 | `make install` | Copies binaries, libraries, and docs into the `--prefix` directory |
@@ -3190,7 +3036,7 @@ sudo checkinstall            # Replaces "make install": builds a .deb so the pac
 #### Where Installed Files Typically Go
 
 | Location | Used For |
-|---|---|
+| --- | --- |
 | `/usr/bin`, `/bin` | Files installed by the distribution's package manager |
 | `/usr/local/bin` | Programs you install manually (in PATH by default) |
 | `/opt/appname` | Self-contained third-party applications |
@@ -3253,7 +3099,7 @@ sudo dnf install example-app
 ### Installation Troubleshooting
 
 | Symptom | Likely Cause | Fix |
-|---|---|---|
+| --- | --- | --- |
 | `dependency problems - leaving unconfigured` | Missing dependencies after `dpkg -i` | `sudo apt -f install` |
 | `Unable to locate package` | Package index outdated or repo missing | `sudo apt update`, check repository |
 | `Could not get lock /var/lib/dpkg/lock` | Another `apt`/`dpkg` process is running | Wait, or check with `ps aux \| grep apt` |
@@ -3300,9 +3146,16 @@ sudo rm /usr/local/bin/node
 
 **Remember:** Package managers (`apt`, `dnf`) track files, dependencies, and removal. Tarballs and `make install` do not. Anything you install manually is yours to track.
 
----
+## Disks, Filesystems & Storage
 
-## Disk Partitioning & Mounting
+### Partitions, Mounting & /etc/fstab — Concepts
+
+- A **partition** is a physical/logical division of a disk
+- **Mounting** attaches a filesystem (partition, USB drive, network share) to a directory in the tree so it becomes accessible
+- `/etc/fstab` defines what gets mounted automatically at boot
+- This ties into why `/mnt` and `/media` exist in the directory structure
+
+### Viewing Disks and Partitioning
 
 ```bash
 # View disks and partitions
@@ -3313,7 +3166,11 @@ parted -l                  # Modern alternative to fdisk, supports GPT
 # Partitioning (choose one tool)
 fdisk /dev/sdb             # Interactive - MBR/legacy, simple menu (n, p, w)
 parted /dev/sdb            # Interactive - supports GPT, large disks (>2TB)
+```
 
+### Creating Filesystems, Mounting and Swap
+
+```bash
 # Create a filesystem on a partition
 mkfs.ext4 /dev/sdb1        # Format as ext4
 mkfs.xfs /dev/sdb1         # Format as XFS
@@ -3333,24 +3190,40 @@ swapon -s                       # Show active swap
 
 ### /etc/fstab Format
 
-Defines what gets mounted automatically at boot (see [Mounting](#mounting-etcfstab--partitions)):
+Defines what gets mounted automatically at boot:
+
 ```text
 <device>        <mount point>   <fs type>  <options>       <dump>  <pass>
 /dev/sda1       /               ext4       defaults        0       1
 /dev/sdb1       /mnt/data       ext4       defaults        0       2
 UUID=xxxx-xxxx  none            swap       sw              0       0
 ```
+
 - `dump`: 1 = back up with `dump` utility, 0 = skip
 - `pass`: order `fsck` checks filesystems at boot; `0` = don't check, `1` = root first
 
----
+#### Mount by UUID, Safely
 
-## Storage, Filesystems & LVM
+```bash
+blkid                         # UUIDs and types
+lsblk -f                      # devices, filesystems, UUIDs, mountpoints
+findmnt                       # tree of mounts ; findmnt /data  shows source, options
+sudo findmnt --verify         # lint /etc/fstab before you reboot
+```
+
+```text
+# /etc/fstab — device names (/dev/sdb) can change between boots; UUIDs do not
+UUID=3f1c...-9a  /data  xfs  defaults,noatime,nofail  0  2
+```
+
+- `nofail`: boot continues if this disk is missing (**without it a bad entry drops you into emergency mode**).
+- `_netdev`: wait for the network (NFS, iSCSI). `noatime`: skip access-time writes.
+- After editing fstab: `sudo systemctl daemon-reload && sudo mount -a`. Test before rebooting.
 
 ### Filesystem Types
 
 | FS | Notes |
-|---|---|
+| --- | --- |
 | **ext4** | Default on Debian/Ubuntu. Journaled, mature, can **grow and shrink** |
 | **XFS** | Default on RHEL/Amazon Linux. Great with big files/parallel I/O. Can **grow, not shrink** |
 | **Btrfs / ZFS** | Snapshots, checksums, compression, built-in volume management |
@@ -3361,25 +3234,10 @@ UUID=xxxx-xxxx  none            swap       sw              0       0
 
 A **journal** records intended metadata changes first, so after a crash the filesystem replays it instead of doing a full `fsck`.
 
-### Mount by UUID, Safely
-
-```bash
-blkid                         # UUIDs and types
-lsblk -f                      # devices, filesystems, UUIDs, mountpoints
-findmnt                       # tree of mounts ; findmnt /data  shows source, options
-sudo findmnt --verify         # lint /etc/fstab before you reboot
-```
-```text
-# /etc/fstab — device names (/dev/sdb) can change between boots; UUIDs do not
-UUID=3f1c...-9a  /data  xfs  defaults,noatime,nofail  0  2
-```
-- `nofail`: boot continues if this disk is missing (**without it a bad entry drops you into emergency mode**).
-- `_netdev`: wait for the network (NFS, iSCSI). `noatime`: skip access-time writes.
-- After editing fstab: `sudo systemctl daemon-reload && sudo mount -a`. Test before rebooting.
-
 ### LVM (Logical Volume Manager) — Resize Disks Without Downtime
 
 `PV` (physical volume: disk/partition) → `VG` (volume group: pool) → `LV` (logical volume: what you format and mount).
+
 ```bash
 sudo pvcreate /dev/sdb /dev/sdc
 sudo vgcreate vg_data /dev/sdb /dev/sdc
@@ -3392,12 +3250,14 @@ sudo lvextend -r -l +100%FREE /dev/vg_data/lv_app
 sudo lvcreate -s -n snap1 -L 5G /dev/vg_data/lv_app     # point-in-time snapshot
 pvs ; vgs ; lvs                                         # status at a glance
 ```
+
 > Shrinking is risky (ext4: offline only; XFS: impossible). Plan to grow, not shrink. **RAID/LVM mirroring is not a backup.**
 
 ### Growing a Cloud Disk (EBS / Azure Managed Disk) Online
 
-1. Enlarge the volume in the console/CLI (AWS: one modification per volume every ~6 hours).
+1. Enlarge the volume in the console/CLI (AWS: one modification per volume every \~6 hours).
 2. Then on the instance:
+
 ```bash
 lsblk                                  # disk is bigger, the partition is not (NVMe names: /dev/nvme0n1, partition nvme0n1p1)
 sudo growpart /dev/nvme0n1 1           # grow partition 1 (note the space between device and number)
@@ -3405,6 +3265,7 @@ sudo resize2fs /dev/nvme0n1p1          # ext4: give the device
 sudo xfs_growfs /                      # XFS: give the MOUNT POINT
 df -h /
 ```
+
 > Amazon Linux 2023 root is XFS; Ubuntu is ext4. Use UUIDs in fstab since NVMe device numbering is not stable.
 
 ### dd, Swap Files, Loop Devices
@@ -3422,19 +3283,21 @@ truncate -s 1G sparse.img                              # sparse file
 ### RAID (mdadm) — Know the Levels
 
 | Level | Min disks | Survives | Trade-off |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | 0 | 2 | nothing | speed only, any disk loss = total loss |
 | 1 | 2 | 1 disk | mirror, 50% capacity |
 | 5 | 3 | 1 disk | parity, slow rebuilds |
 | 6 | 4 | 2 disks | double parity |
 | 10 | 4 | 1 per mirror pair | speed + redundancy |
+
 ```bash
 sudo mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb /dev/sdc
 cat /proc/mdstat ; sudo mdadm --detail /dev/md0
 ```
+
 > In the cloud you rarely build RAID; the provider replicates block storage and you replicate at the application/database layer.
 
-### Repair
+### Filesystem Repair
 
 ```bash
 sudo umount /data && sudo fsck -f /dev/sdb1     # ext4 (NEVER on a mounted filesystem)
@@ -3442,7 +3305,7 @@ sudo xfs_repair /dev/sdb1                       # XFS (unmounted)
 sudo tune2fs -m 1 /dev/sdb1                     # ext4: reduce reserved blocks from 5% to 1% on a big data disk
 ```
 
-### NFS (also how AWS EFS is mounted)
+### NFS (Also How AWS EFS Is Mounted)
 
 ```bash
 # Server: /etc/exports
@@ -3453,6 +3316,7 @@ sudo mount -t nfs4 server:/srv/share /mnt/share
 # /etc/fstab
 server:/srv/share  /mnt/share  nfs4  defaults,_netdev,nofail  0  0
 ```
+
 > `Stale file handle` after a server change: `umount -l /mnt/share` then remount.
 
 ### Disk Full Runbook
@@ -3467,7 +3331,24 @@ sudo journalctl --vacuum-size=500M      # shrink the journal
 docker system df ; docker system prune # container images, layers, build cache
 for d in /*; do echo "$d $(sudo find "$d" -xdev 2>/dev/null | wc -l)"; done | sort -k2 -nr | head   # inode hogs
 ```
+
 > Space "missing" under a mount point: files written to `/data` *before* the disk was mounted are hidden underneath it. `umount /data` and look.
+
+#### Typical Causes When du Doesn't Add Up
+
+```bash
+df -h ; df -i
+sudo lsof +L1                           # deleted-but-open files (log deleted while the app still writes)
+sudo umount /data 2>/dev/null; ls /data # files hidden beneath a mountpoint
+```
+
+- **Deleted-but-open files** — the space is not freed until every process closes the file.
+- **Inode exhaustion** — millions of tiny files (session dirs, mail queues).
+- **Data under a mountpoint** — files hidden beneath a mounted filesystem.
+
+#### "No space left on device" With Free GBs
+
+Check `df -i`. Find the directory with the most entries (loop with `find | wc -l`, see the inode-hogs command above), then delete/rotate the junk (old sessions, tmp files, mail queue).
 
 ## System Monitoring & Resources
 
@@ -3482,6 +3363,7 @@ df -hT      # Combine: human-readable + filesystem type
 ```
 
 Example output:
+
 ```bash
 $ df -h
 Filesystem      Size  Used Avail Use% Mounted on
@@ -3498,10 +3380,10 @@ Reading the columns: Filesystem (device/partition) · Size (total) · Used · Av
 
 ```bash
 du -sh /var/log          # Human-readable size of /var/log
-du -sh *                 # Size of each item in current directory
+du -sh *                 # Size of each item in current directory (also: size of items in current directory)
 du -h --max-depth=1 /    # Size of top-level dirs in root
 du -h /home | sort -rh   # Sort dirs by size (largest first)
-du -ah /etc              # All files and dirs with sizes
+du -ah /etc              # All files and dirs with sizes (also: du -ah — size of all files and directories)
 du -sh /var/log/*.log    # Size of individual log files
 
 # Practical: Find top 10 largest directories
@@ -3513,8 +3395,9 @@ find / -xdev -type f -exec du -h {} + | sort -rh | head -10
 
 ### System Resource Overview
 
+#### CPU and Processes
+
 ```bash
-# CPU and processes
 top                      # Interactive process monitor
 htop                     # Enhanced version of top
 ps aux                   # Show all running processes
@@ -3526,72 +3409,93 @@ pidstat                  # CPU usage per process
 uptime                   # Load average overview.
 # The three uptime numbers are averages of processes wanting CPU over the last 1/5/15 min.
 # Compare against nproc — load 4.0 is fine on 8 cores, maxed out on 4.
+```
 
-# Memory
+#### Memory
+
+```bash
 free -m                  # Memory in megabytes
 free -h                  # Human-readable
 cat /proc/meminfo        # Detailed memory information
 sar -r                   # Memory usage statistics
 slabtop                  # Kernel slab cache usage
+```
 
-# Disk usage
-df -h                    # Filesystem disk usage
-df -i                    # Inode usage
-du -sh /path             # Size of a directory
-du -ah                   # Size of all files and directories
-du -sh *                 # Size of items in current directory
+#### Disks and Disk I/O
+
+```bash
 lsblk                    # Block devices and partitions
 blkid                    # Filesystem UUIDs and types
 
-# Disk I/O
 iostat                   # I/O stats for disks
 iostat -x 1              # Extended stats every 1 second
 iotop                    # Real-time disk I/O per process
+```
 
-# CPU information
+(For `df` and `du`, see the sections above.)
+
+#### CPU Information
+
+```bash
 lscpu                    # CPU architecture details
 cat /proc/cpuinfo        # Raw CPU information
 nproc                    # Number of CPU cores
 cat /proc/loadavg        # Current system load average
+```
 
-# Network I/O
+#### Network I/O
+
+```bash
 iftop                    # Real-time network bandwidth by connection
 nethogs                  # Network usage per process
 sar -n DEV               # Network interface statistics
+```
 
-# System information
+#### System Information
+
+```bash
 uname -a                 # Kernel and system information
 hostnamectl              # Hostname and OS information
 lsb_release -a           # Linux distribution details
 cat /etc/os-release      # OS release information
+```
 
-# Running services
+#### Running Services, Logs and Open Files
+
+```bash
 systemctl status                                    # List failed and loaded services
 systemctl --type=service                            # List all services
 systemctl list-units --type=service --state=running
 
-# System logs
 journalctl                # View systemd logs
 journalctl -xe            # Recent errors
 dmesg                     # Kernel messages
 
-# Open files
 lsof                      # List all open files
 lsof -p PID                # Files opened by a process
+```
 
-# Hardware information
+#### Hardware Information
+
+```bash
 lsmem                     # Memory layout
 lspci                     # PCI devices
 lsusb                     # USB devices
 dmidecode                 # BIOS and hardware information (root)
+```
 
-# Monitor commands continuously
+#### Monitor Commands Continuously
+
+```bash
 watch free -h             # Refresh memory usage
 watch df -h                # Refresh disk usage
 watch uptime                # Refresh system load
 watch ps aux                 # Refresh process list
+```
 
-# Shutdown/reboot commands
+#### Shutdown / Reboot Commands
+
+```bash
 shutdown -h now         # Shutdown immediately
 shutdown -r now         # Reboot immediately
 reboot                  # Reboot
@@ -3600,35 +3504,24 @@ shutdown -r +5 "Rebooting in 5 mins"   # Scheduled with message
 shutdown -c             # Cancel a scheduled shutdown
 ```
 
-### ulimit — Per-Process Resource Limits
-
-`ulimit` controls the resource limits (file handles, memory, processes, etc.) available to processes started from the current shell — commonly checked/tuned for servers running databases or high-connection services.
-
-```bash
-ulimit -a               # show all current limits
-ulimit -n                # max open file descriptors
-ulimit -n 4096            # set max open file descriptors (session only)
-ulimit -u                  # max number of user processes
-ulimit -Hn                  # show the hard limit (ceiling) for open files
-ulimit -Sn                   # show the soft limit (current enforced value)
-```
-> Permanent changes go in `/etc/security/limits.conf`, not in a shell session (session changes reset on logout).
-
----
-
 ## Kernel, Memory & Performance Troubleshooting
 
-### Reading `free -h` Correctly
+### Swap Space & Virtual Memory
+
+When physical RAM fills up, the kernel moves inactive memory pages to disk (swap) to free RAM — a core OS memory-management concept. (Creating swap partitions and swap files is covered in the Disks, Filesystems & Storage section.)
+
+### Reading free -h Correctly
 
 ```text
               total   used   free  shared  buff/cache  available
 Mem:           7.7G   2.1G   300M    50M        5.3G       5.2G
 ```
+
 - Linux uses spare RAM as **page cache** (`buff/cache`) and gives it back on demand. Low `free` is normal.
 - **`available`** is the number that matters. Alert on that, not on `free`.
 - Do not "drop caches" in production; it just makes the next reads slow.
 
-### Swap and OOM Killer
+### Swap and the OOM Killer
 
 ```bash
 cat /proc/sys/vm/swappiness            # default 60; lower = prefer keeping data in RAM
@@ -3637,6 +3530,7 @@ sudo dmesg -T | grep -iE 'out of memory|killed process'      # the OOM killer's 
 cat /proc/PID/oom_score                # higher = more likely to be killed
 echo -500 | sudo tee /proc/PID/oom_score_adj                 # protect a process (systemd: OOMScoreAdjust=-500)
 ```
+
 When RAM and swap are exhausted, the kernel kills the process with the highest `oom_score` (usually the biggest, not the guilty one). Inside a cgroup/container the limit is enforced the same way: exit code **137**, `OOMKilled` in Kubernetes.
 
 ### sysctl — Kernel Tunables
@@ -3648,7 +3542,7 @@ echo 'vm.swappiness = 10' | sudo tee /etc/sysctl.d/99-custom.conf && sudo sysctl
 ```
 
 | Parameter | Why you touch it |
-|---|---|
+| --- | --- |
 | `vm.swappiness` | Swap eagerness (databases: low) |
 | `vm.max_map_count` | Elasticsearch/OpenSearch require `262144` |
 | `fs.file-max`, `fs.inotify.max_user_watches` | Many files/watchers (dev servers, Kubernetes nodes) |
@@ -3670,7 +3564,7 @@ echo br_netfilter | sudo tee /etc/modules-load.d/k8s.conf    # load at boot
 ### CPU: What the Numbers Mean
 
 | `top`/`mpstat` field | Meaning | If high |
-|---|---|---|
+| --- | --- | --- |
 | `us` / `sy` | User / kernel CPU | App is busy / many syscalls or I/O |
 | `wa` (iowait) | CPU idle while waiting for disk | Storage bottleneck |
 | `st` (steal) | Hypervisor took CPU from your VM | **Cloud noisy neighbor, or burstable instance out of credits** |
@@ -3678,7 +3572,7 @@ echo br_netfilter | sudo tee /etc/modules-load.d/k8s.conf    # load at boot
 
 Load average counts runnable **and** uninterruptible (I/O-wait) tasks. High load with low CPU = I/O blocking. Compare to `nproc`.
 
-### The 60-Second Checklist (first things to run on a slow server)
+### The 60-Second Checklist (First Things to Run on a Slow Server)
 
 ```bash
 uptime                      # load trend (1/5/15 min)
@@ -3692,6 +3586,7 @@ sar -n DEV 1 3              # network throughput per interface
 sar -n TCP,ETCP 1 3         # retransmits = network problems
 top                         # confirm the culprit
 ```
+
 **USE method** — for each resource (CPU, memory, disk, network) ask: **U**tilization? **S**aturation (queues, waiting)? **E**rrors?
 
 ### strace — See What a Process Is Actually Doing
@@ -3702,14 +3597,27 @@ strace -c -p PID                                 # summary table after Ctrl+C: w
 strace -f -e trace=openat ./app 2>&1 | grep -E 'ENOENT|EACCES'   # "which config file can't it find / read?"
 strace -o trace.txt -ff ./app                    # one file per child process
 ```
+
 > `strace` slows the target a lot; use briefly on production. For CPU profiling use `perf top` / `perf record -g -p PID -- sleep 30`; for always-on deep tracing look at eBPF tools (`bpftrace`, `bcc`).
 
 ## Process Management
 
+### Processes, Threads & Process States
+
+- **Process vs thread**: a thread is a lightweight unit within a process, sharing memory.
+- **Process vs program**: a program is a static file on disk (executable code, not running). A process is a program in execution — loaded into memory, with its own PID, memory space, and system resources.
+- **fork()**: creates a new process by duplicating the calling process.
+- **exec()**: replaces the current process with another program.
+- **Process states**: Running, Sleeping, Zombie (finished but not reaped by parent), Orphan (parent died first).
+
+### What Is a Daemon?
+
+A **daemon** is a background process with no controlling terminal, usually started at boot and running for the system's lifetime (e.g. `sshd`, `crond`, `systemd`). By convention many daemon names end in `d`. You interact with most daemons via `systemctl` rather than by talking to them directly.
+
 ### ps vs top
 
 | Feature | `ps` | `top` |
-|---------|------|-------|
+| --- | --- | --- |
 | View type | Static snapshot | Dynamic real-time |
 | Auto-refresh | No | Yes (every 3 seconds) |
 | Interactive | No | Yes (press keys to interact) |
@@ -3727,29 +3635,34 @@ ps aux --sort=-%mem    # Sort by memory usage
 ```
 
 Example output of `ps -ef`:
+
 ```text
 UID        PID  PPID  C STIME TTY          TIME CMD
 root         1     0  0 09:01 ?        00:00:03 /sbin/init
 hitesh    1234  1200  0 09:05 pts/0    00:00:00 bash
 ```
 
-**Process STAT codes:**
+#### Process STAT Codes
 
 | Code | Meaning | Details |
-|------|---------|---------|
+| --- | --- | --- |
 | `R` | Running/runnable | The process is currently running on a CPU or is ready and waiting to be scheduled. |
 | `S` | Sleeping | The process is waiting for an event or resource, such as input, a timer, or another process. This is normal for many processes when they are idle. |
 | `D` | Uninterruptible sleep | The process is usually waiting for I/O, such as disk or device operations. It generally cannot be interrupted until the operation completes. |
 | `Z` | Zombie | The process has **finished execution**, but its parent process has not yet collected its exit status. The process is already dead, but a small entry remains in the process table until it is **reaped** by its parent. |
 | `T` | Stopped | The process has been suspended, usually by a signal such as `SIGSTOP` or `SIGTSTP`. It is not currently executing until it is continued. |
 
+> You can't kill a zombie directly — it's already dead. Fix it by killing/fixing its **parent** so the parent reaps it. If the parent dies first, the zombie is re-parented to `init`/`systemd` (PID 1), which reaps it automatically.
 
-> You can't kill a zombie directly — it's already dead. Fix it by killing/fixing its
-> **parent** so the parent reaps it. If the parent dies first, the zombie is
-> re-parented to `init`/`systemd` (PID 1), which reaps it automatically.
+Find zombies and their parents (fix or restart the **parent**, which must `wait()` for children):
 
 ```bash
-# top - Interactive Process Monitor
+ps aux | awk '$8=="Z"'
+```
+
+#### top — Interactive Process Monitor
+
+```bash
 top             # Launch top
 # While inside top:
 # q = quit
@@ -3759,6 +3672,7 @@ top             # Launch top
 # u = filter by user
 # 1 = show per-CPU stats
 ```
+
 > Alternative: `htop` is a more user-friendly, colored version of `top`. Install with: `apt install htop`
 
 ### nice / renice — Process Priority
@@ -3772,6 +3686,7 @@ renice 5 -p PID                # change priority of an already-running process
 renice -n -10 -p PID           # requires sudo for negative values
 ps -o pid,ni,cmd -p PID        # check a process's current niceness
 ```
+
 > Rule of thumb: raise niceness (be "nicer") for background/batch jobs so they don't starve interactive processes.
 
 ### Kill, Background & Foreground
@@ -3809,19 +3724,22 @@ wait $!                # wait for a specific PID (last backgrounded process)
 ```
 
 *kill vs pkill vs killall:*
+
 ```bash
 kill PID              # kill by process ID
 pkill nginx            # kill by process name (pattern match)
 killall nginx          # kill all processes with exact name match
 ```
 
+**Interview Q&A — `kill` vs `kill -9`?** `kill` (SIGTERM) asks the process to shut down gracefully — it can catch the signal and clean up first. `kill -9` (SIGKILL) terminates it immediately at the kernel level — it cannot be caught, ignored, or blocked, so no cleanup happens.
+
 ### Signals Reference and Exit Codes
 
 | Signal | # | Default | Typical use |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `SIGHUP` | 1 | terminate | Terminal closed; many daemons **reload config** on it |
 | `SIGINT` | 2 | terminate | Ctrl+C |
-| `SIGQUIT` | 3 | core dump | Ctrl+\ |
+| `SIGQUIT` | 3 | core dump | Ctrl+\\ |
 | `SIGKILL` | 9 | terminate | **Cannot be caught/ignored**; no cleanup |
 | `SIGSEGV` | 11 | core dump | Invalid memory access (bug) |
 | `SIGTERM` | 15 | terminate | Polite shutdown; what `kill`, systemd and Kubernetes send first |
@@ -3838,20 +3756,129 @@ kill -0 PID && echo alive        # signal 0: just test existence/permission
 kill -HUP $(pidof nginx)         # reload
 setsid ./job.sh &                # new session: survives terminal close (alternative to nohup)
 ```
+
 > Graceful shutdown pattern (and what Kubernetes does): send `SIGTERM`, wait for a grace period, then `SIGKILL`. Your app must handle `SIGTERM` (finish requests, close connections) or it will be killed mid-work.
 
-### Quick Interview One-Liners
+### File Descriptors (FDs) and /proc/PID
 
-- **`kill` vs `kill -9`?** `kill` (SIGTERM) asks the process to shut down gracefully — it can catch the signal and clean up first. `kill -9` (SIGKILL) terminates it immediately at the kernel level — it cannot be caught, ignored, or blocked, so no cleanup happens.
-- **Process vs Program?** A program is a static file on disk (executable code, not running). A process is a program in execution — loaded into memory, with its own PID, memory space, and system resources.
-- **What happens to a hard link's data if the original file is deleted?** Nothing — the data survives. Hard links point to the same inode, and the data is only actually removed once the *link count* on that inode drops to zero (i.e., every hard link pointing to it has been deleted).
+A **file descriptor** is a small integer a process uses to refer to an open file, socket, pipe, or device. Every process starts with `0` (stdin), `1` (stdout), `2` (stderr). This is the mechanism behind "everything is a file" and behind redirection (`2>&1` means "make fd 2 point where fd 1 points").
 
----
+```bash
+ls -l /proc/$$/fd                     # fds of your current shell
+ls /proc/PID/fd | wc -l               # how many fds a process holds open
+lsof -p PID                           # same, human-readable (files, sockets, pipes)
+grep -i "open files" /proc/PID/limits # that process's soft/hard limit
+ulimit -n                             # soft limit for the current shell
+cat /proc/sys/fs/file-nr              # system-wide: allocated  unused  max
+```
+
+#### "Too many open files"
+
+A process hit its fd limit, or has a leak (connections never closed).
+
+```bash
+ls -l /proc/PID/fd | awk '{print $NF}' | sed 's/[0-9]*$//' | sort | uniq -c | sort -rn | head   # what kind of fds?
+# Fix for a systemd service (the shell's ulimit does NOT apply to services):
+#   [Service]
+#   LimitNOFILE=65535
+# Fix for login sessions: /etc/security/limits.conf  ->  appuser  soft/hard  nofile  65535
+```
+
+#### Custom fds in Scripts
+
+```bash
+exec 3> out.log        # open fd 3 for writing
+echo "hello" >&3
+exec 3>&-              # close it
+```
+
+#### Deleted-but-Still-Open Files
+
+The classic "disk is full but `du` shows nothing": the space is not freed until every process closes the file.
+
+```bash
+lsof +L1                              # open files with link count 0 (deleted)
+: > /proc/PID/fd/N                    # truncate it in place to free space without restarting
+```
+
+#### Useful /proc/PID/ Entries
+
+| Path | Shows |
+| --- | --- |
+| `cmdline` | Exact command line (NUL-separated): `tr '\0' ' ' < /proc/PID/cmdline` |
+| `environ` | Environment the process started with (**secrets leak here**) |
+| `status` | State, memory (`VmRSS`), threads, UID/GID |
+| `limits` | Resource limits actually in force |
+| `cwd`, `exe` | Symlinks to working directory and the binary |
+| `fd/`, `net/`, `maps` | Open files, per-process network tables, memory mappings |
+
+### ulimit — Per-Process Resource Limits
+
+`ulimit` controls the resource limits (file handles, memory, processes, etc.) available to processes started from the current shell — commonly checked/tuned for servers running databases or high-connection services.
+
+```bash
+ulimit -a               # show all current limits
+ulimit -n                # max open file descriptors
+ulimit -n 4096            # set max open file descriptors (session only)
+ulimit -u                  # max number of user processes
+ulimit -Hn                  # show the hard limit (ceiling) for open files
+ulimit -Sn                   # show the soft limit (current enforced value)
+```
+
+> Permanent changes go in `/etc/security/limits.conf`, not in a shell session (session changes reset on logout).
+
+## Containers: Namespaces & cgroups
+
+### Containers vs. Virtual Machines
+
+- A **VM** virtualizes entire hardware + OS via a hypervisor
+- A **container** (Docker, etc.) shares the host kernel but isolates processes using namespaces and cgroups
+
+### What a Container Really Is
+
+A container is an ordinary Linux process with **isolated views** (namespaces) and **resource limits** (cgroups). There is no "container" object in the kernel.
+
+| Namespace | Isolates |
+| --- | --- |
+| `pid` | Process IDs (container's main process is PID 1) |
+| `net` | Interfaces, routes, ports, iptables |
+| `mnt` | Mount points / filesystem view |
+| `uts` | Hostname |
+| `ipc` | Shared memory, semaphores |
+| `user` | UID/GID mapping (root in container ≠ root on host) |
+| `cgroup` | View of the cgroup tree |
+
+```bash
+lsns                                          # list namespaces on the host
+sudo unshare --pid --fork --mount-proc bash   # new PID namespace: ps shows only your shell
+sudo nsenter -t <PID> -n ip addr              # run a host tool inside a container's network namespace
+sudo nsenter -t <PID> -m -u -i -n -p bash     # "exec" into a container without docker/kubectl
+sudo ip netns list                            # named network namespaces
+```
+
+#### cgroups (v2) — Limits and Accounting
+
+```bash
+stat -fc %T /sys/fs/cgroup        # "cgroup2fs" = v2
+cat /sys/fs/cgroup/<path>/memory.max       # memory limit (bytes, or "max")
+cat /sys/fs/cgroup/<path>/memory.current   # current usage
+cat /sys/fs/cgroup/<path>/cpu.max          # "50000 100000" = 50% of one CPU
+cat /sys/fs/cgroup/<path>/cpu.stat         # nr_throttled > 0 means the limit is slowing you down
+systemd-cgls ; systemd-cgtop               # cgroup tree / live usage per service
+systemd-run --scope -p MemoryMax=200M -p CPUQuota=50% ./myjob   # limit any command
+```
+
+#### Why This Matters in Production
+
+- Memory limit exceeded → kernel OOM-kills the process → exit code **137** (128 + SIGKILL 9) → Kubernetes shows `OOMKilled`.
+- CPU limit exceeded → the process is **throttled** (slow), not killed. High latency with low CPU graphs usually means throttling.
+- Container PID 1 does not get default signal handling and does not reap zombies. Use `docker run --init` or `tini`, and make the app handle `SIGTERM`.
+- Other building blocks: `chroot` (change root dir), **overlayfs** (layered image filesystem), **capabilities** (split root into \~40 privileges), **seccomp** (syscall filter).
 
 ## Scheduling (cron & at)
 
 | Feature | `cron` | `at` |
-|---------|--------|------|
+| --- | --- | --- |
 | Purpose | Recurring/scheduled tasks | One-time future tasks |
 | Config file | `/etc/crontab`, `/var/spool/cron/` | No config file |
 | Frequency | Runs repeatedly on schedule | Runs once at specified time |
@@ -3905,26 +3932,27 @@ atrm 3 # Remove job number 3
 
 - **Minimal environment**: cron's `PATH` is basically `/usr/bin:/bin`, with no profile or `.bashrc`. Use absolute paths and set `PATH=` at the top of the crontab.
 - **`%` is special** in a crontab line (means newline). Escape it: `date +\%F`.
-- **No terminal**: no prompts, no colors. Redirect output or you lose errors (or get local mail):
-  `0 2 * * * /opt/backup.sh >> /var/log/backup.log 2>&1`
+- **No terminal**: no prompts, no colors. Redirect output or you lose errors (or get local mail): `0 2 * * * /opt/backup.sh >> /var/log/backup.log 2>&1`
 - **Time zone** = the system's. DST can skip or repeat 02:30. Run servers in UTC.
 - `/etc/crontab` and `/etc/cron.d/*` have an extra **user field**: `0 2 * * * root /opt/backup.sh`.
 - `/etc/cron.daily/*` scripts are run by `run-parts`: **no dots in filenames** (`backup.sh` is silently skipped; use `backup`) and the file must be executable.
 - **Prevent overlap** if a run can outlast its interval:
+
 ```bash
 */5 * * * * flock -n /var/lock/sync.lock /opt/sync.sh >> /var/log/sync.log 2>&1
 ```
+
 - **Debug**: `grep CRON /var/log/syslog` (RHEL: `/var/log/cron`), `journalctl -u cron`. See the environment cron gives you: `* * * * * env > /tmp/cronenv`. Reproduce it: `env -i /bin/sh -c '/opt/backup.sh'`.
-- `anacron` runs missed daily/weekly jobs after downtime (laptops, powered-off machines). **systemd timers** (see [systemd Deep Dive](#systemd-deep-dive)) give logging, dependencies, and `Persistent=true` catch-up.
+- `anacron` runs missed daily/weekly jobs after downtime (laptops, powered-off machines). **systemd timers** (see the systemd Deep Dive section) give logging, dependencies, and `Persistent=true` catch-up.
 
----
+## Logs, Auditing & Time
 
-## Logs
+### Log Files
 
 Linux stores logs in `/var/log/`. Different services write to different files.
 
 | Log File | Purpose |
-|----------|---------|
+| --- | --- |
 | `/var/log/syslog` | General system messages (Debian/Ubuntu) |
 | `/var/log/messages` | General system messages (RHEL/CentOS) |
 | `/var/log/auth.log` | Authentication, SSH logins, sudo usage |
@@ -3953,66 +3981,18 @@ journalctl -p err                 # Only error-level and above
 `journalctl` displays logs collected by the systemd journal. It is commonly used to troubleshoot services, boot problems, authentication issues, and system errors.
 
 ```bash
-journalctl
-```
-
-Show recent log entries:
-
-```bash
-journalctl -n 50
-```
-
-Show logs for a particular service:
-
-```bash
-journalctl -u nginx
-```
-
-Follow logs in real time:
-
-```bash
-journalctl -f
-```
-
-Show logs from the current boot:
-
-```bash
-journalctl -b
-```
-
-Show logs from the previous boot:
-
-```bash
-journalctl -b -1
-```
-
-Show logs since a specific time:
-
-```bash
-journalctl --since "1 hour ago"
-```
-
-```bash
+journalctl                        # all logs
+journalctl -n 50                  # Show recent log entries
+journalctl -u nginx               # Show logs for a particular service
+journalctl -f                     # Follow logs in real time
+journalctl -b                     # Show logs from the current boot
+journalctl -b -1                  # Show logs from the previous boot
+journalctl --since "1 hour ago"   # Show logs since a specific time
 journalctl --since "2026-09-21 10:00:00"
-```
-
-Show only warning/error-level messages:
-
-```bash
-journalctl -p warning
+journalctl -p warning             # Show only warning/error-level messages
 journalctl -p err
-```
-
-Combine service filtering and live monitoring:
-
-```bash
-journalctl -u nginx -f
-```
-
-Show kernel-related journal messages:
-
-```bash
-journalctl -k
+journalctl -u nginx -f            # Combine service filtering and live monitoring
+journalctl -k                     # Show kernel-related journal messages
 ```
 
 Useful troubleshooting pattern:
@@ -4024,6 +4004,17 @@ journalctl -u nginx -f
 ```
 
 > `journalctl` works with systems using systemd's journal. Traditional text logs such as `/var/log/syslog` may still exist depending on the distribution and logging configuration.
+
+#### journald Persistence and Size
+
+```bash
+journalctl --disk-usage
+sudo journalctl --vacuum-time=7d ; sudo journalctl --vacuum-size=500M
+# /etc/systemd/journald.conf
+#   [Journal]
+#   Storage=persistent     # survive reboots (needs /var/log/journal)
+#   SystemMaxUse=500M
+```
 
 ### logrotate — Stop Logs Filling the Disk
 
@@ -4043,32 +4034,24 @@ journalctl -u nginx -f
     endscript
 }
 ```
+
 ```bash
 sudo logrotate -d /etc/logrotate.d/myapp   # dry run / debug
 sudo logrotate -f /etc/logrotate.d/myapp   # force now
 cat /var/lib/logrotate/status              # when each log last rotated
 ```
+
 > `copytruncate` rotates apps that cannot reopen logs, but can lose lines written during the copy. Prefer a reload signal. Containers should log to stdout and let the platform handle it.
 
-### rsyslog, `logger`, and Shipping Logs
+### rsyslog, logger, and Shipping Logs
 
 ```bash
 logger -p local0.info -t myapp "deploy finished"       # write to syslog from scripts
 sudo tail -f /var/log/syslog | grep myapp
 # /etc/rsyslog.d/50-forward.conf  ->  *.* @@logserver.internal:514    (@@ = TCP, @ = UDP)
 ```
+
 Syslog **facilities** (`auth`, `kern`, `local0-7`) × **severities** (`emerg`=0 ... `debug`=7). On servers you normally run an agent (CloudWatch agent, Azure Monitor agent, Fluent Bit, Vector) to ship logs to a central place; local disks are not an archive.
-
-### journald Persistence and Size
-
-```bash
-journalctl --disk-usage
-sudo journalctl --vacuum-time=7d ; sudo journalctl --vacuum-size=500M
-# /etc/systemd/journald.conf
-#   [Journal]
-#   Storage=persistent     # survive reboots (needs /var/log/journal)
-#   SystemMaxUse=500M
-```
 
 ### auditd — Who Changed What
 
@@ -4083,6 +4066,7 @@ sudo aureport --auth --summary                     # authentication summary
 ### Time Synchronization
 
 Wrong clocks break TLS validation, JWT/token expiry, AWS request signatures, Kerberos (±5 min), log correlation, and distributed databases.
+
 ```bash
 timedatectl                              # time, zone, "System clock synchronized: yes"
 sudo timedatectl set-timezone UTC        # servers: use UTC
@@ -4090,23 +4074,26 @@ sudo timedatectl set-ntp true
 chronyc tracking ; chronyc sources -v    # chrony (RHEL default): offset and upstreams
 timedatectl timesync-status              # systemd-timesyncd (Ubuntu default)
 ```
-> Cloud: use the provider's source (AWS Time Sync at `169.254.169.123`; Azure syncs from the host). Don't point cloud VMs at random public pools.
 
----
+> Cloud: use the provider's source (AWS Time Sync at `169.254.169.123`; Azure syncs from the host). Don't point cloud VMs at random public pools.
 
 ## Links (Soft vs Hard)
 
 ### What Is an Inode?
+
 Every file on Linux is represented by an **inode** — a data structure storing metadata (permissions, owner, size, timestamps, pointers to data blocks) but **not** the filename itself. The filename is just a label in a directory that points to an inode number.
 
 ```bash
 ls -i file.txt        # show a file's inode number
 df -i                  # show inode usage per filesystem
 ```
+
 This is why you can run out of disk space ("No space left on device") even with free bytes available — if inodes are exhausted, no new files can be created.
 
+### Soft Link vs Hard Link
+
 | Feature | Soft Link (Symbolic) | Hard Link |
-|---------|---------------------|-----------|
+| --- | --- | --- |
 | Points to | File name/path | File inode (actual data) |
 | Breaks if original deleted | Yes (dangling link) | No (data persists) |
 | Can link directories | Yes | No |
@@ -4123,6 +4110,7 @@ ln /path/to/original link_name
 ```
 
 Examples:
+
 ```bash
 ln -s /var/www/html /home/hitesh/www
 # Creates a shortcut named 'www' pointing to /var/www/html.
@@ -4137,7 +4125,8 @@ ln important.txt backup_link.txt
 # Editing either file changes the same data.
 ```
 
-Viewing links:
+### Viewing Links
+
 ```bash
 ls -l
 # Soft links are displayed with -> showing the target path.
@@ -4154,6 +4143,7 @@ readlink -f link_name
 ```
 
 Soft link example:
+
 ```bash
 $ ln -s /var/log/syslog mysyslog
 # Creates a symbolic link named "mysyslog".
@@ -4162,7 +4152,8 @@ $ ls -l mysyslog
 lrwxrwxrwx 1 hitesh hitesh 15 Jun 10 10:00 mysyslog -> /var/log/syslog
 ```
 
-**Gotcha — moving a symlink vs moving its target:**
+### Gotcha — Moving a Symlink vs Moving Its Target
+
 ```bash
 ln -s /tmp/data.txt link.txt
 
@@ -4170,23 +4161,26 @@ mv link.txt /home/user/     # fine — the link itself just moves, still points 
 
 mv /tmp/data.txt /tmp/new.txt   # BREAKS the link — link.txt now points to a path that no longer exists ("dangling link")
 ```
+
 A symlink stores a **path string**, not a reference to the file itself — moving or renaming the *target* breaks every symlink pointing to the old path. Hard links are immune to this because they point to the inode, not a path.
 
-**Interview Q&A:**
+### Interview Q&A
+
 - *Can you hard-link a directory?* No — hard links to directories are disallowed by the filesystem (to prevent loops in the directory tree). Only symbolic links can point to directories.
 - *Can a hard link cross filesystems/partitions?* No — hard links require the same inode table, so source and link must be on the same filesystem. Symlinks have no such restriction.
 - *If you `cat` a broken symlink, what happens?* `cat: link.txt: No such file or directory` — the link itself still exists (`ls -l` shows it), but it points nowhere.
+- *What happens to a hard link's data if the original file is deleted?* Nothing — the data survives. Hard links point to the same inode, and the data is only actually removed once the *link count* on that inode drops to zero (i.e., every hard link pointing to it has been deleted).
 
----
+## Linux Security: SELinux, AppArmor & Hardening
 
-## SELinux
+### SELinux
 
 Security-Enhanced Linux (SELinux) is a mandatory access control (MAC) security framework built into the Linux kernel — primarily used in RHEL/CentOS systems.
 
 Traditional Linux uses Discretionary Access Control (DAC) — owner decides permissions. SELinux adds Mandatory Access Control (MAC) — system policy controls access regardless of owner.
 
 | Mode | Behavior |
-|------|----------|
+| --- | --- |
 | `enforcing` | Actively blocks and logs policy violations |
 | `permissive` | Only logs violations (does NOT block) — used for debugging |
 | `disabled` | SELinux completely off |
@@ -4210,14 +4204,10 @@ restorecon -Rv /var/www/html/
 grep "denied" /var/log/audit/audit.log
 ```
 
----
-
-## Linux Security Hardening Baseline
-
 ### AppArmor (Ubuntu/Debian's MAC) vs SELinux
 
-| | AppArmor | SELinux |
-|---|---|---|
+|  | AppArmor | SELinux |
+| --- | --- | --- |
 | Model | **Path-based** profiles per program | **Label-based** (contexts on every file/process) |
 | Default on | Ubuntu, Debian, SUSE | RHEL family, Fedora, Amazon Linux |
 | Modes | enforce / complain | enforcing / permissive / disabled |
@@ -4229,13 +4219,14 @@ sudo aa-complain /usr/sbin/nginx        # log violations but don't block (debugg
 sudo aa-enforce /usr/sbin/nginx
 # Denials appear in the journal/syslog as "apparmor=DENIED"
 ```
+
 > When something "works as root but not as the service" and file modes are right, check the MAC layer before blaming permissions. Do not disable it as a fix; switch to complain/permissive, find the denial, and add a rule.
 
 ### Server Hardening Checklist
 
 ```text
 Accounts & access
-  [ ] SSH key-only, PermitRootLogin no, AllowUsers/AllowGroups set (see SSH section)
+  [ ] SSH key-only, PermitRootLogin no, AllowUsers/AllowGroups set (see the SSH section)
   [ ] No shared accounts; lock unused ones: passwd -l <user>
   [ ] sudo rules are specific; MFA on bastion/VPN
 Patching
@@ -4256,7 +4247,10 @@ Hygiene
   [ ] Time sync on, logs rotated, disks monitored
 ```
 
-**Kernel hardening via sysctl** (`/etc/sysctl.d/99-hardening.conf`):
+#### Kernel Hardening via sysctl
+
+Put these in `/etc/sysctl.d/99-hardening.conf`:
+
 ```text
 net.ipv4.tcp_syncookies = 1
 net.ipv4.conf.all.accept_redirects = 0
@@ -4267,7 +4261,7 @@ kernel.kptr_restrict = 2
 kernel.dmesg_restrict = 1
 ```
 
-## Encoding & Misc Utilities
+## Encoding, Hashing & Cryptography
 
 ### Base64
 
@@ -4301,9 +4295,7 @@ echo -n '{"name":"Alice"}' | base64
 echo "eyJuYW1lIjoiQWxpY2UifQ==" | base64 -d
 ```
 
----
-
-## Hashing
+### Hashing
 
 ```bash
 # Hashing File
@@ -4313,7 +4305,9 @@ md5sum test.txt
 echo "hello" | md5sum    # Hashing text
 ```
 
-## openssl — Certificates, Keys, and Randomness
+(For SHA-256 checksums and signature verification of downloads, see Package Management → Verifying Downloads; for `openssl dgst`, see below.)
+
+### openssl — Certificates, Keys, and Randomness
 
 ```bash
 # Keys and certificates
@@ -4344,7 +4338,7 @@ openssl dgst -sha256 file
 ```
 
 | Format | Meaning |
-|---|---|
+| --- | --- |
 | PEM (`.pem .crt .key`) | Base64 text with `-----BEGIN ...-----` (most common on Linux) |
 | DER (`.der .cer`) | Binary |
 | PKCS#12 (`.pfx .p12`) | Cert + key + chain in one password-protected file (Windows/Java) |
@@ -4406,8 +4400,6 @@ sudo journalctl -u postfix    # Check Postfix service logs
 
 > Installing `mailutils` alone does not guarantee delivery. Configure an MTA such as Postfix or an authorized SMTP relay, and check the logs if messages fail to arrive. Use a real recipient address and never include passwords or other secrets in test emails.
 
----
-
 ## Shell Scripting Basics
 
 ### What Is a Shell Script?
@@ -4434,17 +4426,25 @@ DATE=$(date +%Y-%m-%d)
 echo "Hello, $NAME!"
 echo "Today is: $DATE"
 echo "Script completed successfully."
+```
 
-# Commenting Out Multiple Lines - Bash has no native block-comment syntax, but this trick works:
+#### Commenting Out Multiple Lines
+
+Bash has no native block-comment syntax, but this trick works:
+
+```bash
 : <<'COMMENT'
 This whole block
 is ignored by the shell
 COMMENT
-# For short blocks, prefixing each line with `#` is simpler and clearer.
 ```
 
+For short blocks, prefixing each line with `#` is simpler and clearer.
+
 ### Running a Script
-./script.sh instead of just script.sh - Even after chmod +x, running just script.sh fails with "command not found" — the current directory (.) is intentionally not in $PATH by default (security reasons: prevents accidentally running a malicious script named like a real command). That's why you must specify the path explicitly with ./script.sh.
+
+Use `./script.sh` instead of just `script.sh` — even after `chmod +x`, running just `script.sh` fails with "command not found" because the current directory (`.`) is intentionally not in `PATH` by default (security reasons: prevents accidentally running a malicious script named like a real command). That's why you must specify the path explicitly with `./script.sh`.
+
 ```bash
 # Method 1: Make executable and run
 chmod +x hello.sh
@@ -4478,7 +4478,7 @@ nohup ./myscript.sh &    # Keep running after logout
 ./myscript.sh arg1 arg2  # Pass arguments
 ```
 
-### The Shebang (`#!`)
+### The Shebang (#!)
 
 The first line of a script — tells the OS which interpreter to use.
 
@@ -4494,6 +4494,7 @@ The first line of a script — tells the OS which interpreter to use.
 #!/usr/bin/env bash    # More portable - finds bash in PATH
 #!/bin/bash            # Hardcoded path - may fail if bash is elsewhere
 ```
+
 > Best practice: use `#!/usr/bin/env bash` for portability across systems.
 
 ```bash
@@ -4533,17 +4534,6 @@ echo "Files in current dir: $file_count"
 readonly MAX_RETRIES=3
 readonly APP_NAME="MyApp"
 
-# declare — Variable Attributes
-declare -i count=5        # integer type - arithmetic works without $(( ))
-count=count+1
-echo $count                # 6
-
-declare -r PI=3.14         # read-only, same effect as `readonly`
-declare -x APP_ENV=prod    # exported, same effect as `export`
-declare -a arr             # explicitly declare an indexed array
-declare -A map             # explicitly declare an associative array
-declare -p count            # print a variable's declared attributes and value
-
 # Unset a variable
 unset age
 echo "Age: $age"    # Will print nothing
@@ -4555,10 +4545,27 @@ echo ${name:="Anonymous"}                # Assign default if unset
 
 > Variable rules: no spaces around `=`; names are case-sensitive (`NAME` != `name`); convention: UPPERCASE for constants, lowercase for regular vars.
 
-### Special Variables
+#### declare — Variable Attributes
 
 ```bash
-# Environment variables
+declare -i count=5        # integer type - arithmetic works without $(( ))
+count=count+1
+echo $count                # 6
+
+declare -r PI=3.14         # read-only, same effect as `readonly`
+declare -x APP_ENV=prod    # exported, same effect as `export`
+declare -a arr             # explicitly declare an indexed array
+declare -A map             # explicitly declare an associative array
+declare -p count            # print a variable's declared attributes and value
+```
+
+For `export`, shell vs environment variables, and the PATH variable, see the Environment Variables and export topic under Shell & Terminal Basics.
+
+### Special Variables
+
+#### Environment Variables
+
+```bash
 $HOME        # Current user's home directory
 $PATH        # Directories searched for commands
 $USER        # Current username
@@ -4567,97 +4574,52 @@ $SHELL       # Current shell
 $PWD         # Current working directory
 $OLDPWD      # Previous working directory
 $LANG        # Current system language/locale
+```
 
-# Shell variables
+#### Shell Variables
+
+```bash
 $RANDOM      # Random number
 $LINENO      # Current line number in script
+```
 
-# Process variables
+#### Process Variables
+
+```bash
 $$           # PID of current shell/script
 $!           # PID of last background process
 $?           # Exit status of last command (0 = success, non-zero = failure)
 ```
 
-**`"$@"` vs `"$*"` — the difference that actually matters:**
-```bash
-set -- "a b" "c"
-for x in "$@"; do echo "[$x]"; done   # [a b]  [c]   -> preserves each argument
-for x in "$*"; do echo "[$x]"; done   # [a b c]        -> merges into ONE string
-```
-> Interview one-liner: `"$@"` expands to separate quoted words (safe for loops over arguments), `"$*"` expands to a single word joined by the first character of `$IFS`. Always prefer `"$@"` when looping over script arguments.
-
-```bash
-# Script positional parameters
-$0           # Script name
-$1           # First argument
-$2           # Second argument
-$#           # Number of arguments
-$@           # All arguments (preserves each argument)
-$*           # All arguments (as a single string)
-```
-
-```bash
-# $PATH is a colon-separated list of directories the shell searches for commands.
-echo $PATH    # /usr/local/bin:/usr/bin:/bin
-
-# Add a new directory to PATH (append):
-export PATH=$PATH:/home/hitesh/scripts
-# Now scripts in that folder can run without ./ or full path
-```
-**Interview Q&A:** *What happens if two commands with the same name exist in different `$PATH` directories?*
-The shell searches `$PATH` directories **in order, left to right**, and runs the **first match** it finds. `which command` or `type command` tells you exactly which one will execute. This is also why prepending vs appending to `$PATH` matters:
-```bash
-export PATH="/custom/bin:$PATH"   # custom/bin checked FIRST (takes priority)
-export PATH="$PATH:/custom/bin"   # custom/bin checked LAST (fallback only)
-```
-
-### Shell Variable vs Environment Variable
-
-| Type | Scope | Set With | Visible To |
-|------|-------|----------|-----------|
-| Shell variable | Current shell only | `var=value` | Only the shell it was defined in |
-| Environment variable | Current shell + all child processes | `export var=value` | The shell AND any program/script it launches |
-
-> Interview one-liner: *Every environment variable is a shell variable, but not every shell variable is an environment variable — `export` is what promotes one to the other.*
-
-### export and Environment Variables
-
-By default, a variable is only available in the current shell. `export` makes it available to any child processes/subshells.
-
-```bash
-# Shell variable (local to this shell only)
-name="Hitesh"
-bash -c 'echo $name'    # prints nothing - child shell can't see it
-
-# Environment variable (passed to child processes)
-export name="Hitesh"
-bash -c 'echo $name'    # prints "Hitesh"
-
-# View all environment variables
-env
-printenv
-
-# Export inline for a single command
-MY_VAR=test command
-```
-
-### Positional Parameters
+#### Positional Parameters
 
 ```bash
 ./script.sh arg1 arg2 arg3
 ```
 
 | Variable | Meaning |
-|----------|---------|
+| --- | --- |
 | `$0` | Name of the script |
 | `$1` | First argument |
 | `$2` | Second argument |
 | `$n` | nth argument |
 | `$#` | Number of arguments passed |
-| `$@` | All arguments as separate words |
+| `$@` | All arguments as separate words (preserves each argument) |
 | `$*` | All arguments as one string |
 | `$?` | Exit status of last command |
 | `$$` | PID of current script |
+
+#### The Difference Between @ and \* in Quotes
+
+```bash
+set -- "a b" "c"
+for x in "$@"; do echo "[$x]"; done   # [a b]  [c]   -> preserves each argument
+for x in "$*"; do echo "[$x]"; done   # [a b c]        -> merges into ONE string
+```
+
+> Interview one-liner: `"$@"` expands to separate quoted words (safe for loops over arguments), `"$*"` expands to a single word joined by the first character of `$IFS`. Always prefer `"$@"` when looping over script arguments.
+
+### Using Positional Parameters in a Script
 
 ```bash
 #!/bin/bash
@@ -4707,7 +4669,7 @@ done
 # Run: ./script.sh -v 1.2.3 -f config.txt
 ```
 
-### Conditionals — `[ ]` vs `[[ ]]`
+### Conditionals — \[ \] vs \[\[ \]\] vs (( ))
 
 ```text
 [ ] -> POSIX test command, works in all shells (sh, dash, bash)
@@ -4741,11 +4703,9 @@ else
 fi
 ```
 
-**Numeric comparison operators:** `-eq` equal, `-ne` not equal, `-gt` greater than, `-lt` less than, `-ge` greater or equal, `-le` less or equal
-
-**String comparison operators:** `==`/`=` equal, `!=` not equal, `-z` empty, `-n` not empty
-
-**File test operators:** `-f` regular file exists, `-d` directory exists, `-e` exists, `-r` readable, `-w` writable, `-x` executable, `-s` exists and not empty
+- **Numeric comparison operators:** `-eq` equal, `-ne` not equal, `-gt` greater than, `-lt` less than, `-ge` greater or equal, `-le` less or equal
+- **String comparison operators:** `==`/`=` equal, `!=` not equal, `-z` empty, `-n` not empty
+- **File test operators:** `-f` regular file exists, `-d` directory exists, `-e` exists, `-r` readable, `-w` writable, `-x` executable, `-s` exists and not empty
 
 ### The test Command
 
@@ -4805,7 +4765,102 @@ if [[ $name =~ ^[A-Z] ]]; then
 fi
 ```
 
+### == vs -eq — String vs Numeric Comparison
+
+| Operator | Type | Used For |
+| --- | --- | --- |
+| `==` or `=` | String operator | Comparing text/strings |
+| `-eq` | Arithmetic operator | Comparing integers |
+
+```bash
+#!/bin/bash
+
+# String comparison with ==
+name1="hitesh"
+name2="hitesh"
+if [ "$name1" == "$name2" ]; then
+    echo "Names are equal"
+fi
+
+# WRONG: Using == for numbers (compares as strings, not values!)
+if [ "10" == "9" ]; then
+    echo "This is string comparison - '10' is not '9' as strings"
+fi
+
+# Correct: Using -eq for numbers
+num1=10
+num2=10
+if [ $num1 -eq $num2 ]; then
+    echo "Numbers are equal"
+fi
+
+# The difference matters:
+# String "10" > "9" is FALSE (because "1" < "9" alphabetically)
+# Integer 10 > 9 is TRUE
+if [ "10" \> "9" ]; then
+    echo "Wrong! String comparison: '10' is NOT > '9'"
+fi
+if [ 10 -gt 9 ]; then
+    echo "Correct! Integer comparison: 10 > 9"
+fi
+
+# Summary of comparison operators:
+# Strings: == != < > -z (empty) -n (not empty)
+# Integers: -eq -ne -gt -lt -ge -le
+```
+
+### Checking File/Directory Existence
+
+```bash
+#!/bin/bash
+
+# File checks
+if [ -f "/etc/hosts" ]; then
+    echo "File exists"
+fi
+
+if [ ! -f "/tmp/missing.txt" ]; then
+    echo "File does NOT exist"
+fi
+
+# Directory checks
+if [ -d "/var/log" ]; then
+    echo "Directory exists"
+fi
+
+# Readable, writable, executable
+if [ -r "/etc/hosts" ]; then echo "File is readable"; fi
+if [ -w "/tmp/test.txt" ]; then echo "File is writable"; fi
+if [ -x "/usr/bin/bash" ]; then echo "File is executable"; fi
+
+# File not empty
+if [ -s "/var/log/syslog" ]; then
+    echo "Log file is not empty"
+fi
+
+# Comprehensive example
+check_file() {
+    local file="$1"
+    
+    if [ ! -e "$file" ]; then
+        echo "Error: $file does not exist"
+        return 1
+    fi
+    
+    [ -f "$file" ] && echo "Type: Regular file"
+    [ -d "$file" ] && echo "Type: Directory"
+    [ -L "$file" ] && echo "Type: Symbolic link"
+    [ -r "$file" ] && echo "Readable: Yes" || echo "Readable: No"
+    [ -w "$file" ] && echo "Writable: Yes" || echo "Writable: No"
+    [ -x "$file" ] && echo "Executable: Yes" || echo "Executable: No"
+}
+
+check_file "/etc/hosts"
+```
+
 ### Loops
+
+#### for Loop
 
 ```bash
 #!/bin/bash
@@ -4842,6 +4897,8 @@ for user in $(cat /etc/passwd | cut -d: -f1); do
 done
 ```
 
+#### while and until Loops
+
 ```bash
 #!/bin/bash
 
@@ -4875,8 +4932,9 @@ done
 echo "Task completed!"
 ```
 
+#### select — Interactive Menus
+
 ```bash
-# select — Interactive Menus
 select fruit in "apple" "banana" "exit"; do
     case $fruit in
         apple) echo "You chose apple" ;;
@@ -4886,7 +4944,7 @@ select fruit in "apple" "banana" "exit"; do
 done
 ```
 
-### continue and break
+#### continue and break
 
 ```bash
 # Skip even numbers
@@ -4948,19 +5006,7 @@ for item in "${items[@]}"; do
 done
 ```
 
-### printf vs echo
-
-```bash
-echo "Hello"                    # simple output, adds newline
-printf "Hello\n"                # more control, no automatic newline
-printf "%s is %d\n" "age" 25    # formatted output like C's printf
-printf "%-10s|%5d\n" "name" 42  # column alignment
-echo -n "No newline"        # suppress trailing newline
-echo -e "Line1\nLine2"      # enable interpretation of \n, \t escape sequences
-echo "Line1\nLine2"         # without -e, \n prints literally (not a real newline)
-```
-
-### `$?` — Exit Status
+### Exit Status and Exit Codes
 
 `$?` is the exit status of the last executed command — `0` = success, any non-zero value (1–255) = failure.
 
@@ -4976,7 +5022,7 @@ else
 fi
 ```
 
-Common exit codes: `0` Success · `1` General error · `2` Misuse of shell command · `126` Command found but not executable · `127` Command not found · `130` Script terminated with Ctrl+C
+Common exit codes: `0` Success · `1` General error · `2` Misuse of shell command · `126` Command found but not executable · `127` Command not found · `128+N` Killed by signal N (e.g. `130` Script terminated with Ctrl+C — see the Signals Reference under Process Management)
 
 ```bash
 # Store exit status immediately (it changes after next command!)
@@ -5010,37 +5056,6 @@ if [ ! -f "$1" ]; then
 fi
 echo "File found"
 exit 0
-```
-
-### nano basics
-Shortcut	Action
-Ctrl+O	Save (Write Out) — press Enter to confirm filename
-Ctrl+X	Exit
-Ctrl+K	Cut current line
-Ctrl+U	Paste
-Ctrl+W	Search
-Ctrl+G	Help menu
-
-### Basic vi/vim Commands
-> New to the terminal? Start with `nano` — it's simpler and shows shortcuts on-screen. Learn `vi`/`vim` once you're comfortable, since it's the editor guaranteed to exist on every server.
-
-```bash
-vi filename        # open file (or create if it doesn't exist)
-```
-
-Modes: **Normal** (default — navigate, delete, copy) · **Insert** (type text, press `i`) · **Command** (save/quit, press `:`)
-
-```text
-i          # enter insert mode
-Esc        # back to normal mode
-:w         # save
-:q         # quit
-:wq        # save and quit
-:q!        # quit without saving
-dd         # delete current line
-yy         # copy (yank) current line
-p          # paste
-/text      # search for "text"
 ```
 
 ### Debugging a Script
@@ -5090,11 +5105,57 @@ echo "[DEBUG] Variable value: $my_var"
 echo "[DEBUG] About to run: $command"
 ```
 
----
+### set -e — Exit on Error
+
+`set -e` makes the script exit immediately when any command returns a non-zero exit status (fails).
+
+```bash
+#!/bin/bash
+set -e    # Exit on error
+
+echo "Step 1: Starting"
+cp /etc/hosts /tmp/hosts_backup    # If this fails, script stops
+echo "Step 2: File copied"
+ls /nonexistent/dir                # This fails - script exits here
+echo "Step 3: Never reached"      # This will NOT execute
+```
+
+Recommended script safety settings:
+
+```bash
+#!/bin/bash
+set -euo pipefail
+
+# -e  = Exit on error
+# -u  = Treat unset variables as errors
+# -o pipefail = Exit if any part of a pipe fails
+```
+
+Bypassing `set -e` when needed:
+
+```bash
+set -e
+
+# Use || true to allow a command to fail without exiting
+rm /tmp/file.txt || true         # Won't stop script if file missing
+
+# Use if-statement (doesn't trigger set -e)
+if ! some_command; then
+    echo "Command failed, handling it..."
+fi
+
+# Temporarily disable
+set +e    # Turn off exit-on-error
+risky_command
+set -e    # Turn it back on
+```
+
+> `set -e` does **not** trigger inside `if`/`while` conditions, in `cmd || true`, or on the left of `&&`. Don't treat it as complete error handling; check critical commands explicitly.
 
 ## Advanced Shell Scripting
 
-### Subshell `( )` vs Grouping `{ }`
+### Subshell ( ) vs Grouping { }
+
 ```bash
 (cd /tmp && rm -rf *)     # runs in a SUBSHELL — cd doesn't affect the parent shell
 { cd /tmp && rm -rf *; }  # runs in the CURRENT shell — cd affects your session; needs trailing ;
@@ -5103,6 +5164,7 @@ x=10
 (x=20); echo $x    # prints 10 — subshell variables don't leak out
 { x=20; }; echo $x  # prints 20 — same shell, variable changes persist
 ```
+
 > Interview one-liner: `()` forks a child shell (isolates variables/cd), `{}` does not.
 
 ### Functions
@@ -5303,8 +5365,12 @@ echo ${str^^}              # uppercase: "HELLO WORLD"
 echo ${str,,}              # lowercase: "hello world"
 ```
 
-### Arithmetic Expansion `$(( ))`
+### Arithmetic
+
+#### Arithmetic Expansion $(( ))
+
 The modern, preferred way to do math in bash — evaluates an expression and returns the result.
+
 ```bash
 echo $((5 + 3))          # 8
 x=$((10 * 2))
@@ -5312,15 +5378,17 @@ echo $x                  # 20
 echo $((i % 2))           # remainder (used constantly for even/odd checks)
 count=$((count + 1))      # increment a variable
 ```
+
 Supports `+ - * / %` and parentheses for grouping. Prefer this over `let` or `expr` — no risk of word-splitting, and it's easier to read.
-> **Gotcha:** `$(( ))` only supports integers. `echo $((5/2))` gives `2`, not `2.5`.
-> For decimals, use `bc` or `awk`:
+
+> **Gotcha:** arithmetic expansion only supports integers. `echo $((5/2))` gives `2`, not `2.5`. For decimals, use `bc` or `awk`:
+
 ```bash
 echo "5/2" | bc -l        # 2.50000000000000000000
 awk 'BEGIN{print 5/2}'    # 2.5
 ```
 
-### Arithmetic — let and expr
+#### let and expr
 
 ```bash
 let x=5+3
@@ -5328,6 +5396,23 @@ echo $x            # 8
 
 y=$(expr 5 + 3)
 echo $y            # 8
+```
+
+### Parameter Expansion Cheat Sheet
+
+| Form | Result |
+| --- | --- |
+| `${v:-default}` | Use `default` if `v` is unset or empty |
+| `${v:?message}` | **Abort with message** if unset/empty (great for required config) |
+| `${v:+alt}` | `alt` if `v` is set, else empty |
+| `${v#prefix}` / `${v##*/}` | Strip shortest / longest matching prefix (`##*/` = basename) |
+| `${v%suffix}` / `${v%%.*}` | Strip shortest / longest matching suffix (`%%.*` removes all extensions) |
+| `${!name}` | Indirect: value of the variable whose name is in `name` |
+
+```bash
+f=/var/log/app.tar.gz
+echo "${f##*/}"   # app.tar.gz     ${f%.gz} -> /var/log/app.tar   ${f%%.*} -> /var/log/app
+: "${DB_HOST:?DB_HOST must be set}"
 ```
 
 ### trap — Signal Handling
@@ -5368,165 +5453,13 @@ trap SIGINT       # Restore default behavior
 
 ### exec
 
-Replaces the current shell process with a new command instead of spawning a child.
+The shell builtin `exec` replaces the current shell process with the specified program instead of spawning a child. In scripts it is also used to redirect all subsequent output (and, with numbered descriptors, to open custom file descriptors — see File Descriptors under Process Management).
 
 ```bash
+exec /bin/bash         # replaces the current shell with bash
 exec bash              # replaces current shell with a new bash instance
 exec > output.log      # redirect all subsequent script output to a file
 exec 2>&1              # redirect stderr to stdout for rest of script
-```
-
-### `==` vs `-eq`
-
-| Operator | Type | Used For |
-|----------|------|---------|
-| `==` or `=` | String operator | Comparing text/strings |
-| `-eq` | Arithmetic operator | Comparing integers |
-
-```bash
-#!/bin/bash
-
-# String comparison with ==
-name1="hitesh"
-name2="hitesh"
-if [ "$name1" == "$name2" ]; then
-    echo "Names are equal"
-fi
-
-# WRONG: Using == for numbers (compares as strings, not values!)
-if [ "10" == "9" ]; then
-    echo "This is string comparison - '10' is not '9' as strings"
-fi
-
-# Correct: Using -eq for numbers
-num1=10
-num2=10
-if [ $num1 -eq $num2 ]; then
-    echo "Numbers are equal"
-fi
-
-# The difference matters:
-# String "10" > "9" is FALSE (because "1" < "9" alphabetically)
-# Integer 10 > 9 is TRUE
-if [ "10" \> "9" ]; then
-    echo "Wrong! String comparison: '10' is NOT > '9'"
-fi
-if [ 10 -gt 9 ]; then
-    echo "Correct! Integer comparison: 10 > 9"
-fi
-
-# Summary of comparison operators:
-# Strings: == != < > -z (empty) -n (not empty)
-# Integers: -eq -ne -gt -lt -ge -le
-```
-
-### Checking File/Directory Existence
-
-```bash
-#!/bin/bash
-
-# File checks
-if [ -f "/etc/hosts" ]; then
-    echo "File exists"
-fi
-
-if [ ! -f "/tmp/missing.txt" ]; then
-    echo "File does NOT exist"
-fi
-
-# Directory checks
-if [ -d "/var/log" ]; then
-    echo "Directory exists"
-fi
-
-# Readable, writable, executable
-if [ -r "/etc/hosts" ]; then echo "File is readable"; fi
-if [ -w "/tmp/test.txt" ]; then echo "File is writable"; fi
-if [ -x "/usr/bin/bash" ]; then echo "File is executable"; fi
-
-# File not empty
-if [ -s "/var/log/syslog" ]; then
-    echo "Log file is not empty"
-fi
-
-# Comprehensive example
-check_file() {
-    local file="$1"
-    
-    if [ ! -e "$file" ]; then
-        echo "Error: $file does not exist"
-        return 1
-    fi
-    
-    [ -f "$file" ] && echo "Type: Regular file"
-    [ -d "$file" ] && echo "Type: Directory"
-    [ -L "$file" ] && echo "Type: Symbolic link"
-    [ -r "$file" ] && echo "Readable: Yes" || echo "Readable: No"
-    [ -w "$file" ] && echo "Writable: Yes" || echo "Writable: No"
-    [ -x "$file" ] && echo "Executable: Yes" || echo "Executable: No"
-}
-
-check_file "/etc/hosts"
-```
-
-### set -e — Exit on Error
-
-`set -e` makes the script exit immediately when any command returns a non-zero exit status (fails).
-
-```bash
-#!/bin/bash
-set -e    # Exit on error
-
-echo "Step 1: Starting"
-cp /etc/hosts /tmp/hosts_backup    # If this fails, script stops
-echo "Step 2: File copied"
-ls /nonexistent/dir                # This fails - script exits here
-echo "Step 3: Never reached"      # This will NOT execute
-```
-
-Recommended script safety settings:
-```bash
-#!/bin/bash
-set -euo pipefail
-
-# -e  = Exit on error
-# -u  = Treat unset variables as errors
-# -o pipefail = Exit if any part of a pipe fails
-```
-
-Bypassing `set -e` when needed:
-```bash
-set -e
-
-# Use || true to allow a command to fail without exiting
-rm /tmp/file.txt || true         # Won't stop script if file missing
-
-# Use if-statement (doesn't trigger set -e)
-if ! some_command; then
-    echo "Command failed, handling it..."
-fi
-
-# Temporarily disable
-set +e    # Turn off exit-on-error
-risky_command
-set -e    # Turn it back on
-```
-
-### Parameter Expansion Cheat Sheet
-
-| Form | Result |
-|---|---|
-| `${v:-default}` | Use `default` if `v` is unset or empty |
-| `${v:?message}` | **Abort with message** if unset/empty (great for required config) |
-| `${v:+alt}` | `alt` if `v` is set, else empty |
-| `${v#prefix}` / `${v##*/}` | Strip shortest / longest matching prefix (`##*/` = basename) |
-| `${v%suffix}` / `${v%%.*}` | Strip shortest / longest matching suffix (`%%.*` removes all extensions) |
-| `${!name}` | Indirect: value of the variable whose name is in `name` |
-
-```bash
-f=/var/log/app.tar.gz
-echo "${f##*/}"   # app.tar.gz     ${f%.gz} -> /var/log/app.tar   ${f%%.*} -> /var/log/app
-: "${DB_HOST:?DB_HOST must be set}"
 ```
 
 ### Quoting, Word Splitting, and Classic Traps
@@ -5538,6 +5471,7 @@ find . -name '*.log' -print0 | while IFS= read -r -d '' f; do rm -- "$f"; done  
 cd "$dir" || exit 1               # never continue after a failed cd (the next rm runs in the wrong place)
 local out; out=$(cmd)             # `local out=$(cmd)` MASKS cmd's exit status (always 0). Declare, then assign.
 ```
+
 > `set -e` does **not** trigger inside `if`/`while` conditions, in `cmd || true`, or on the left of `&&`. Don't treat it as complete error handling; check critical commands explicitly.
 
 ### Production Script Template
@@ -5581,6 +5515,7 @@ main() {
 }
 main "$@"
 ```
+
 **Make scripts idempotent** (safe to run twice): `mkdir -p`, `ln -sfn`, `grep -q 'line' f || echo 'line' >> f`, `command -v tool || install_tool`, `rm -f`.
 
 ### Tooling
@@ -5592,12 +5527,13 @@ bash -n script.sh                     # syntax only
 PS4='+ ${BASH_SOURCE##*/}:${LINENO}: ' bash -x script.sh    # readable xtrace with file:line
 mapfile -t lines < file               # read a file into an array (bash 4+; macOS ships 3.2)
 ```
+
 Test with **bats** (`bats-core`) for scripts that matter.
 
-### bash vs POSIX sh ("bashisms")
+### bash vs POSIX sh ("Bashisms")
 
 | Works only in bash | POSIX alternative |
-|---|---|
+| --- | --- |
 | `[[ ... ]]`, `=~` | `[ ... ]`, `case`, `expr`/`grep` |
 | arrays, `declare -A` | positional params / newline-delimited strings |
 | `<<<` here-string, `<( )` | `echo "$x" \|` / temp files |
@@ -5606,17 +5542,16 @@ Test with **bats** (`bats-core`) for scripts that matter.
 
 Alpine/BusyBox and Debian's `/bin/sh` (dash) are not bash. Use `#!/usr/bin/env bash` when you need bash, or verify with `dash -n script.sh` / `checkbashisms`.
 
----
-
 ## I/O Redirection & Pipelines
 
 Linux programs use three standard streams:
+
 - **stdin (0)** — Standard Input (where a program reads input from, usually the keyboard)
 - **stdout (1)** — Standard Output (normal output shown on the terminal)
 - **stderr (2)** — Standard Error (error messages shown on the terminal)
 
 | Symbol | Purpose |
-|--------|---------|
+| --- | --- |
 | `>` | Redirect stdout to a file (overwrites existing contents) |
 | `>>` | Redirect stdout to a file, appending instead of replacing |
 | `2>` | Redirect stderr only to a file; normal output still shows on terminal |
@@ -5657,47 +5592,23 @@ grep "pattern" <<< "This is the string to search"
 
 ### tee — Read stdin and Write to Both Screen and File
 
-`tee` reads data from standard input and writes it both to standard output and to one or more files.
-
-This makes it useful when you want to **see command output on the terminal while also saving it to a file**.
+`tee` reads data from standard input and writes it both to standard output and to one or more files. This makes it useful when you want to **see command output on the terminal while also saving it to a file**.
 
 ```bash
-ls -l | tee output.txt
+ls -l | tee output.txt          # displayed on the terminal and saved to output.txt
+ls -l | tee -a output.txt       # -a appends to the file
 ```
-
-The output is displayed on the terminal and saved to `output.txt`.
-
-Append instead of overwriting:
-
-```bash
-ls -l | tee -a output.txt
-```
-
-`-a` appends to the file.
 
 #### Common Examples
 
-Save command output while still seeing it:
-
 ```bash
-df -h | tee disk_usage.txt
-```
+df -h | tee disk_usage.txt                       # Save command output while still seeing it
+ps aux | grep nginx | tee nginx_processes.txt    # Save a pipeline result
 
-Save a pipeline result:
-
-```bash
-ps aux | grep nginx | tee nginx_processes.txt
-```
-
-Use `tee` with `sudo` when writing to a protected file:
-
-```bash
+# Use tee with sudo when writing to a protected file:
 echo "test" | sudo tee /etc/example.conf
-```
 
-Append to a protected file:
-
-```bash
+# Append to a protected file:
 echo "another line" | sudo tee -a /etc/example.conf
 ```
 
@@ -5805,39 +5716,42 @@ SQL
 ```
 
 ### Process Substitution
+
 Lets a command's output be treated as if it were a file.
+
 ```bash
 diff <(sort file1.txt) <(sort file2.txt)   # compare two sorted streams without temp files
 cat <(echo "a") <(echo "b")
 ```
 
----
-
 ## Linux Directory Structure
 
 The Linux filesystem follows the Filesystem Hierarchy Standard (FHS), which standardizes directory structure across all distributions.
 
-```text
-/        # Root directory; the top-level directory. Everything in Linux starts from here.
-/bin     # Essential user commands (ls, cp, mv, rm, cat, etc.). Required for booting and basic system operation.
-/boot    # Bootloader files, Linux kernel (vmlinuz), initramfs, and GRUB configuration used during system startup.
-/dev     # Device files representing hardware (disks, USB, terminals, etc.). In Linux, devices are treated as files.
-/etc     # System-wide configuration files (network, users, services, SSH, DNS, etc.). No user data is stored here.
-/home    # Home directories for normal users (e.g., /home/alice, /home/john). Stores personal files and settings.
-/lib     # Essential shared libraries required by programs in /bin and /sbin. Similar to DLLs in Windows.
-/media   # Automatically mounted removable media like USB drives, DVDs, and external hard disks.
-/mnt     # Temporary mount point used by administrators for manually mounting filesystems.
-/opt     # Optional or third-party software installed outside the default package manager (e.g., Oracle, Tomcat).
-/proc    # Virtual filesystem containing live process and kernel information (CPU, memory, processes). Files are generated by the kernel, not stored on disk.
-/root    # Home directory of the root (administrator) user. Different from the root directory (/).
-/run     # Runtime data such as PID files, sockets, and lock files. Cleared automatically after reboot.
-/sbin    # Essential system administration commands (fsck, reboot, shutdown, mkfs, iptables). Mainly used by root.
-/srv     # Data served by system services such as web servers (HTTP), FTP servers, or Git repositories.
-/sys     # Virtual filesystem exposing kernel, driver, and hardware information. Used for hardware management.
-/tmp     # Temporary files created by users and applications. Often cleaned automatically after reboot or periodically.
-/usr     # User applications, utilities, libraries, documentation, and shared resources. Most installed software resides here.
-/var     # Variable data that changes frequently, including logs, cache, mail, spool files, databases, and temporary application data.
-```
+### Directory Reference
+
+| Directory | Purpose | Examples |
+| --- | --- | --- |
+| `/` | Root directory; the top-level directory. Everything in Linux starts from here. |  |
+| `/bin` | Essential user commands (ls, cp, mv, rm, cat, etc.). Required for booting and basic system operation. | `ls`, `cp`, `mv`, `cat`, `echo` |
+| `/boot` | Bootloader files, Linux kernel (vmlinuz), initramfs, and GRUB configuration used during system startup. | `vmlinuz`, `grub/`, `initrd.img` |
+| `/dev` | Device files representing hardware (disks, USB, terminals, etc.). In Linux, devices are treated as files. | `/dev/sda`, `/dev/null`, `/dev/tty` |
+| `/etc` | System-wide configuration files (network, users, services, SSH, DNS, etc.). No user data is stored here. | `/etc/passwd`, `/etc/fstab`, `/etc/ssh/` |
+| `/home` | Home directories for normal users (e.g., /home/alice, /home/john). Stores personal files and settings. | `/home/hitesh`, `/home/user1` |
+| `/lib` | Essential shared libraries required by programs in /bin and /sbin. Similar to DLLs in Windows. | `libc.so`, `libm.so` |
+| `/lost+found` | Files recovered by `fsck` (one per ext4 filesystem) |  |
+| `/media` | Automatically mounted removable media like USB drives, DVDs, and external hard disks. | `/media/usb`, `/media/cdrom` |
+| `/mnt` | Temporary mount point used by administrators for manually mounting filesystems. | `mount /dev/sdb1 /mnt` |
+| `/opt` | Optional or third-party software installed outside the default package manager (e.g., Oracle, Tomcat). | `/opt/google/chrome`, `/opt/docker/` |
+| `/proc` | Virtual filesystem containing live process and kernel information (CPU, memory, processes). Files are generated by the kernel, not stored on disk. | `/proc/cpuinfo`, `/proc/meminfo` |
+| `/root` | Home directory of the root (administrator) user. Different from the root directory (/). | `/root/.bashrc` |
+| `/run` | Runtime data such as PID files, sockets, and lock files. Cleared automatically after reboot. Runtime state since boot. | `/run/user/<UID>`, `docker.sock` |
+| `/sbin` | Essential system administration commands (fsck, reboot, shutdown, mkfs, iptables). Mainly used by root. | `fsck`, `mount`, `shutdown`, `iptables` |
+| `/srv` | Data served by system services such as web servers (HTTP), FTP servers, or Git repositories. |  |
+| `/sys` | Virtual filesystem exposing kernel, driver, and hardware information. Used for hardware management. |  |
+| `/tmp` | Temporary files created by users and applications. Often cleaned automatically after reboot or periodically. | Session data, temp downloads |
+| `/usr` | User applications, utilities, libraries, documentation, and shared resources. Most installed software resides here. | `/usr/bin/python3`, `/usr/lib/` |
+| `/var` | Variable data that changes frequently, including logs, cache, mail, spool files, databases, and temporary application data. | `/var/log/`, `/var/cache/`, `/var/mail/` |
 
 `/etc/hostname` stores just this machine's hostname (one line). `/etc/hosts` maps hostnames/IPs for local name resolution:
 
@@ -5861,10 +5775,10 @@ ls -ld /bin /sbin /lib
 
 ### Important Files Inside Each Directory
 
-**/etc** (system configuration)
+#### /etc (System Configuration)
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `passwd`, `shadow`, `group`, `gshadow` | User accounts, password hashes, groups |
 | `sudoers`, `sudoers.d/` | Who may use `sudo` (edit with `visudo`) |
 | `fstab` | Filesystems mounted at boot |
@@ -5884,10 +5798,10 @@ ls -ld /bin /sbin /lib
 | `issue`, `motd` | Banner before login, message after login |
 | `localtime`, `timezone` | System time zone |
 
-**/var** (data that changes)
+#### /var (Data That Changes)
 
 | Path | What it does |
-|---|---|
+| --- | --- |
 | `log/` | Logs (`syslog`, `auth.log`, `nginx/`, `journal/`) |
 | `cache/` | Re-creatable cached data (e.g. downloaded `.deb` files in `apt/`) |
 | `lib/` | Persistent program state (`dpkg/` package database, `docker/`, `mysql/`) |
@@ -5895,10 +5809,10 @@ ls -ld /bin /sbin /lib
 | `tmp/` | Temp files that **survive reboot** (`/tmp` is usually cleared) |
 | `www/` | Default web root on Debian/Ubuntu |
 
-**/proc and /sys** (virtual, generated by the kernel)
+#### /proc and /sys (Virtual, Generated by the Kernel)
 
 | Path | What it shows |
-|---|---|
+| --- | --- |
 | `/proc/cpuinfo`, `/proc/meminfo` | CPU and memory details |
 | `/proc/loadavg`, `/proc/uptime` | Load average, uptime in seconds |
 | `/proc/version`, `/proc/cmdline` | Kernel version, boot parameters |
@@ -5907,10 +5821,10 @@ ls -ld /bin /sbin /lib
 | `/proc/sys/` | Kernel settings you can change (`sysctl`) |
 | `/sys/class/net/`, `/sys/block/` | Network interfaces, disks |
 
-**/dev** (devices)
+#### /dev (Devices)
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `null` | Discards everything written; reads as empty |
 | `zero` | Endless zero bytes |
 | `random`, `urandom` | Random bytes |
@@ -5918,30 +5832,30 @@ ls -ld /bin /sbin /lib
 | `stdin`, `stdout`, `stderr` | Links to file descriptors 0, 1, 2 |
 | `sda`, `sda1`, `nvme0n1`, `loop0` | Disks, partitions, NVMe drives, loop devices |
 
-**/boot**
+#### /boot
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `vmlinuz-*` | Compressed Linux kernel |
 | `initrd.img-*` / `initramfs-*` | Temporary root filesystem used during boot |
 | `grub/grub.cfg` | Generated boot menu (don't edit by hand) |
 | `config-*`, `System.map-*` | Kernel build config and symbol map |
 | `efi/` | EFI system partition (UEFI systems) |
 
-**/usr**
+#### /usr
 
 | Path | What it does |
-|---|---|
+| --- | --- |
 | `bin/`, `sbin/` | Most user and admin commands |
 | `lib/` | Libraries for those commands |
 | `local/` | Software you installed manually (`make install` default) |
 | `share/` | Architecture-independent data: docs, man pages, icons |
 | `include/` | C/C++ header files |
 
-**A user's home directory** (hidden files start with `.`)
+#### A User's Home Directory (Hidden Files Start With .)
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `.bashrc` | Aliases, prompt, functions for interactive shells |
 | `.bash_profile`, `.profile` | Run at login: environment variables |
 | `.bash_logout` | Runs when a login shell exits |
@@ -5952,36 +5866,6 @@ ls -ld /bin /sbin /lib
 | `.ssh/config` | Per-host SSH shortcuts |
 | `.config/`, `.local/`, `.cache/` | Per-user app settings, data, cache |
 | `.viminfo`, `.gitconfig` | Vim state, Git identity and settings |
-
-**Others**
-
-| Path | What it does |
-|---|---|
-| `/lost+found` | Files recovered by `fsck` (one per ext4 filesystem) |
-| `/run` | Runtime state since boot: PID files, sockets (`/run/user/<UID>`, `docker.sock`) |
-| `/tmp` | Temporary files, usually cleared on reboot |
-
-### Quick Reference Table
-
-| Directory | Purpose | Examples |
-|-----------|---------|---------|
-| `/bin` | Basic commands (all users) | `ls`, `cp`, `mv`, `cat`, `echo` |
-| `/sbin` | Admin commands (root) | `fsck`, `mount`, `shutdown`, `iptables` |
-| `/etc` | System configuration | `/etc/passwd`, `/etc/fstab`, `/etc/ssh/` |
-| `/home` | User data | `/home/hitesh`, `/home/user1` |
-| `/root` | Root user home | `/root/.bashrc` |
-| `/boot` | Startup files | `vmlinuz`, `grub/`, `initrd.img` |
-| `/dev` | Device files | `/dev/sda`, `/dev/null`, `/dev/tty` |
-| `/lib` | Shared libraries | `libc.so`, `libm.so` |
-| `/tmp` | Temporary files | Session data, temp downloads |
-| `/usr` | Installed apps | `/usr/bin/python3`, `/usr/lib/` |
-| `/var` | Changing data | `/var/log/`, `/var/cache/`, `/var/mail/` |
-| `/proc` | Process/kernel info | `/proc/cpuinfo`, `/proc/meminfo` |
-| `/opt` | Optional software | `/opt/google/chrome`, `/opt/docker/` |
-| `/mnt` | Manual mounts | `mount /dev/sdb1 /mnt` |
-| `/media` | Auto-mounted media | `/media/usb`, `/media/cdrom` |
-
----
 
 ## Linux Boot Process
 
@@ -6004,7 +5888,7 @@ Login Prompt (CLI or GUI)
 - Loads bootloader from MBR (legacy) or EFI partition (modern UEFI)
 
 | BIOS | UEFI |
-|------|------|
+| --- | --- |
 | Legacy standard | Modern replacement |
 | Uses MBR (512 bytes) | Uses GPT partition table |
 | Limited to 2TB drives | Supports drives >2TB |
@@ -6066,7 +5950,7 @@ systemctl get-default                  # Current boot target
 ### Stage 5 — Targets (Replaced Runlevels)
 
 | Old Runlevel | systemd Target | Purpose |
-|-------------|----------------|---------|
+| --- | --- | --- |
 | 0 | `poweroff.target` | Shutdown |
 | 1 | `rescue.target` | Single-user mode |
 | 2 | `multi-user.target` | Multi-user, no networking (Debian legacy) |
@@ -6082,6 +5966,8 @@ systemctl set-default graphical.target        # Set GUI mode
 systemctl isolate rescue.target               # Switch to rescue mode now
 ```
 
+## systemd Deep Dive
+
 ### Service Management with systemctl
 
 ```bash
@@ -6096,16 +5982,12 @@ systemctl is-active nginx       # Check if running (returns 0 or non-zero)
 systemctl list-units --failed   # List failed services
 ```
 
----
-
-## systemd Deep Dive
-
 ### Unit Types and Where Files Live
 
 `.service` (processes) · `.timer` (schedules) · `.socket` (socket activation) · `.mount`/`.automount` · `.target` (groups, like runlevels) · `.path` (file watchers).
 
 | Location | Purpose | Precedence |
-|---|---|---|
+| --- | --- | --- |
 | `/etc/systemd/system/` | **Yours** (units and overrides) | Highest |
 | `/run/systemd/system/` | Runtime/transient | Middle |
 | `/usr/lib/systemd/system/` | Packages ship here; **never edit** | Lowest |
@@ -6139,6 +6021,7 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 ```
+
 ```bash
 sudo systemctl daemon-reload             # REQUIRED after creating/editing unit files
 sudo systemctl enable --now myapp        # start now and at boot
@@ -6147,7 +6030,7 @@ systemd-analyze verify /etc/systemd/system/myapp.service
 ```
 
 | `Type=` | Use when |
-|---|---|
+| --- | --- |
 | `simple` | Process stays in the foreground (default; most modern apps) |
 | `forking` | Classic daemon that forks to background (set `PIDFile=`) |
 | `oneshot` | Runs and exits (scripts, timers' jobs) |
@@ -6169,7 +6052,7 @@ sudo systemctl revert nginx          # drop your overrides
 sudo systemctl mask foo              # make it impossible to start (stronger than disable)
 ```
 
-### Timers (modern cron)
+### Timers (Modern cron)
 
 ```ini
 # /etc/systemd/system/backup.service
@@ -6189,6 +6072,7 @@ RandomizedDelaySec=300     # spread load across a fleet
 [Install]
 WantedBy=timers.target
 ```
+
 ```bash
 sudo systemctl enable --now backup.timer          # enable the TIMER, not the service
 systemctl list-timers --all
@@ -6196,8 +6080,8 @@ systemd-analyze calendar "Mon..Fri *-*-* 09:00"   # test an OnCalendar expressio
 sudo systemd-run --on-calendar="+10m" /usr/local/bin/once.sh   # ad-hoc scheduled job
 ```
 
-| | cron | systemd timer |
-|---|---|---|
+|  | cron | systemd timer |
+| --- | --- | --- |
 | Logs | mail / your redirect | `journalctl -u backup` automatically |
 | Missed runs | skipped (needs anacron) | `Persistent=true` |
 | Dependencies, resource limits, sandboxing | no | yes |
@@ -6214,7 +6098,7 @@ sudo -u myapp /opt/myapp/bin/myapp       # run exactly what the unit runs, as th
 ```
 
 | Status in logs | Meaning |
-|---|---|
+| --- | --- |
 | `status=203/EXEC` | `ExecStart` binary missing, not executable, wrong shebang/arch |
 | `status=200/CHDIR` | `WorkingDirectory` does not exist |
 | `status=217/USER` | `User=` does not exist |
@@ -6225,7 +6109,7 @@ Works by hand but fails as a service? Compare: user, environment (services get a
 
 ## Practical Shell Script Examples
 
-### 1. Directory Backup Script
+### Directory Backup Script
 
 ```bash
 #!/bin/bash
@@ -6244,7 +6128,7 @@ echo "[$(date)] Backup saved: $BACKUP_FILE"
 echo "[$(date)] Size: $(du -sh $BACKUP_FILE | cut -f1)"
 ```
 
-### 2. Disk Usage Alert Script
+### Disk Usage Alert Script
 
 ```bash
 #!/bin/bash
@@ -6263,7 +6147,7 @@ else
 fi
 ```
 
-### 3. Service Health Check
+### Service Health Check
 
 ```bash
 #!/bin/bash
@@ -6279,7 +6163,7 @@ for service in "${SERVICES[@]}"; do
 done
 ```
 
-### 4. Bulk User Creation from File
+### Bulk User Creation from File
 
 ```bash
 #!/bin/bash
@@ -6303,7 +6187,7 @@ while IFS=',' read -r username password group; do
 done < "$USER_FILE"
 ```
 
-### 5. Even or Odd Number Check
+### Even or Odd Number Check
 
 ```bash
 #!/bin/bash
@@ -6320,8 +6204,6 @@ else
     echo "$num is ODD"
 fi
 ```
-
----
 
 ## Quick Reference Cheatsheet
 
@@ -6394,38 +6276,37 @@ function_name() { }        # Define function
 trap cleanup EXIT          # Signal handling
 ```
 
----
+## Scenario-Based Troubleshooting
 
-## Scenario-based troubleshooting questions
+### Find and Terminate a Process Filling the Disk With Log Output
 
-Q. A developer created a testing program that is continuously writing to a log file /var/log/bad.log and filling up the disk. You can check for example with tail -f /var/log/bad.log.
-This program is no longer needed. Find it and terminate it. Do not delete the log file.
+**Task:** A developer created a testing program that is continuously writing to a log file `/var/log/bad.log` and filling up the disk. You can check for example with `tail -f /var/log/bad.log`. This program is no longer needed. Find it and terminate it. Do not delete the log file.
 
 ```bash
-sudo kill 1234
-sudo lsof /var/log/bad.log
-sudo fuser /var/log/bad.log
-tail -f /var/log/bad.log
+tail -f /var/log/bad.log             # confirm something is writing to it
+sudo lsof /var/log/bad.log           # find the process that has the file open
+sudo fuser /var/log/bad.log          # alternative: PIDs using the file
+sudo kill 1234                       # terminate it (use the PID found above)
 ```
 
-Q. Description: There's a web server access log file at /home/admin/access.log. The file consists of one line per HTTP request, with the requester's IP address at the beginning of each line (first column).
-Findwhat's the IP address that has the most requests in this file (there's no tie; the IP is unique). Write the solution into a file /home/admin/highestip.txt. For example, if your solution is "1.2.3.4", you can do echo "1.2.3.4" > /home/admin/highestip.txt
+### Find the IP Address With the Most Requests in an Access Log
+
+**Task:** There's a web server access log file at `/home/admin/access.log`. The file consists of one line per HTTP request, with the requester's IP address at the beginning of each line (first column). Find what's the IP address that has the most requests in this file (there's no tie; the IP is unique). Write the solution into a file `/home/admin/highestip.txt`. For example, if your solution is "1.2.3.4", you can do `echo "1.2.3.4" > /home/admin/highestip.txt`
 
 ```bash
 awk '{print $1}' /home/admin/access.log | sort | uniq -c | sort -nr | head -1 | awk '{print $2}' > /home/admin/highestip.txt
 ```
 
-Q. Description: There's a file /home/admin/scores.txt with two columns (the first number is a line number and the second one is a test score for example).
-Find the average (more precisely; the arithmetic mean: sum of numbers divided by how many numbers are there) of the numbers in the second column (find the average score).
-Use exactly two digits to the right of the decimal point. i. e., use exactly two "decimal digits" without any rounding. E.g.: if average = 21.349 , the solution is 21.34. If average = 33.1 , the solution is 33.10.
-Save the solution in the /home/admin/solution file, for example: echo "123.45" > ~/solution
+### Calculate the Average Score Truncated to Two Decimals
 
-Tip: There's bc, Python3, Golang and sqlite3 installed in this VM.
-Test: md5sum /home/admin/solution returns 6d4832eb963012f6d8a71a60fac77168
+**Task:** There's a file `/home/admin/scores.txt` with two columns (the first number is a line number and the second one is a test score for example). Find the average (more precisely; the arithmetic mean: sum of numbers divided by how many numbers are there) of the numbers in the second column (find the average score). Use exactly two digits to the right of the decimal point. i. e., use exactly two "decimal digits" without any rounding. E.g.: if average = 21.349 , the solution is 21.34. If average = 33.1 , the solution is 33.10. Save the solution in the `/home/admin/solution` file, for example: `echo "123.45" > ~/solution`
+
+**Tip:** There's `bc`, Python3, Golang and sqlite3 installed in this VM. **Test:** `md5sum /home/admin/solution` returns `6d4832eb963012f6d8a71a60fac77168`
 
 ```bash
 vi python.py
 ```
+
 ```python
 numbers = []
 
@@ -6440,33 +6321,44 @@ average = int(average * 100) / 100
 
 print(f"{average:.2f}")
 ```
+
 ```bash
 python3 /home/user/python.py > /home/user/solution ; md5sum /home/user/solution
 ```
 
-### More Scenario-Based Troubleshooting (symptom → commands → likely cause)
+(An awk alternative that truncates instead of rounding is in the awk section: `awk '{s+=$2; n++} END {printf "%.2f\n", int(s/n*100)/100}'`.)
 
-**Disk is full but `du` doesn't add up**
+### Disk Is Full but du Doesn't Add Up
+
 ```bash
 df -h ; df -i
 sudo lsof +L1                           # deleted-but-open files (log deleted while the app still writes)
 sudo umount /data 2>/dev/null; ls /data # files hidden beneath a mountpoint
 ```
-Cause: deleted-open files, inode exhaustion (millions of tiny files: session dirs, mail queues), or data under a mountpoint. Full runbook: [Disk Full Runbook](#disk-full-runbook).
 
-**Server is slow / high load**
-Run the [60-second checklist](#the-60-second-checklist-first-things-to-run-on-a-slow-server). Decide: CPU (`us`), I/O (`wa`, `iostat await`), memory/swap (`si/so`), steal (`st` in a VM: noisy neighbor or burstable credits exhausted), or network (`sar -n TCP,ETCP`).
+Cause: deleted-open files, inode exhaustion (millions of tiny files: session dirs, mail queues), or data under a mountpoint. See the Disk Full Runbook under Disks, Filesystems & Storage.
 
-**Service won't start**
-`systemctl status` → `journalctl -xeu <svc>` → run the `ExecStart` command manually as the service user → check `203/EXEC`, ports in use (`ss -ltnp`), permissions, SELinux/AppArmor, missing `EnvironmentFile`.
+### Server Is Slow / High Load
 
-**Can't SSH in**
+Run the 60-second checklist (see Kernel, Memory & Performance Troubleshooting). Decide: CPU (`us`), I/O (`wa`, `iostat await`), memory/swap (`si/so`), steal (`st` in a VM: noisy neighbor or burstable credits exhausted), or network (`sar -n TCP,ETCP`).
+
+### Service Won't Start
+
+`systemctl status` → `journalctl -xeu <svc>` → run the `ExecStart` command manually as the service user → check `203/EXEC`, ports in use (`ss -ltnp`), permissions, SELinux/AppArmor, missing `EnvironmentFile`. (See Troubleshooting a Failed Service under systemd Deep Dive.)
+
+### Can't SSH In
+
 ```bash
 ssh -vvv user@host                       # client view: where does it stop? (timeout vs refused vs publickey)
 ```
-Timeout → network/security group/NSG/firewall/route. `Connection refused` → nothing listening (`ss -tlnp | grep ssh`) or host firewall. `Permission denied (publickey)` → user, key, modes, `AllowUsers`, `sshd -T`. Server unreachable but running → console/serial/SSM; full disk or an exhausted `/` also breaks logins.
 
-**"Permission denied" on a file you think you can read**
+- Timeout → network/security group/NSG/firewall/route.
+- `Connection refused` → nothing listening (`ss -tlnp | grep ssh`) or host firewall.
+- `Permission denied (publickey)` → user, key, modes, `AllowUsers`, `sshd -T`.
+- Server unreachable but running → console/serial/SSM; full disk or an exhausted `/` also breaks logins.
+
+### Permission Denied on a File You Think You Can Read
+
 ```bash
 namei -l /path/to/file                   # permissions of EVERY path component (you need x on each directory)
 getfacl file ; lsattr file               # ACLs, immutable bit
@@ -6475,34 +6367,46 @@ ls -Z file ; sudo ausearch -m avc -ts recent    # SELinux denial (AppArmor: jour
 sudo -u appuser test -r file && echo ok         # test as the real user
 ```
 
-**Port already in use**
+### Port Already in Use
+
 ```bash
 ss -ltnp 'sport = :8080'   # or: sudo lsof -i :8080
 ```
 
-**Process keeps dying / `Killed`**
+### Process Keeps Dying / Shows "Killed"
+
 ```bash
 sudo dmesg -T | grep -iE 'killed process|out of memory'    # OOM killer? (exit 137 / OOMKilled)
 ```
 
-**DNS failing intermittently**
+See Swap and the OOM Killer under Kernel, Memory & Performance Troubleshooting.
+
+### DNS Failing Intermittently
+
 ```bash
 getent hosts name ; dig name ; dig @8.8.8.8 name      # app view vs direct vs external resolver
 resolvectl status ; cat /etc/resolv.conf ; grep hosts /etc/nsswitch.conf
 ```
+
 Cause candidates: wrong resolver, search/`ndots` expansion, `/etc/hosts` override, security group/NACL blocking UDP/TCP 53, resolver rate limits.
 
-**Forgot root password / broken fstab prevents boot**
+### Forgot Root Password / Broken fstab Prevents Boot
+
 - Physical/VM with GRUB: press `e` on the boot entry, append `init=/bin/bash` (Debian) or `rd.break` (RHEL), boot, then `mount -o remount,rw /` (RHEL: `mount -o remount,rw /sysroot; chroot /sysroot`), fix fstab or `passwd root`. On SELinux systems also `touch /.autorelabel`.
 - Cloud VM (no GRUB access): stop the instance, **detach the root volume, attach it to a rescue instance**, mount, fix, re-attach. Or use the serial console.
 
-**"Too many open files" / zombies piling up**
-`ls /proc/PID/fd | wc -l` vs `grep -i 'open files' /proc/PID/limits`; raise `LimitNOFILE`, fix the leak. Zombies (`ps aux | awk '$8=="Z"'`): fix or restart the **parent**, which must `wait()` for children.
+### Too Many Open Files / Zombies Piling Up
 
-**"No space left on device" with free GBs**
-`df -i`. Find the directory with the most entries (loop with `find | wc -l`), delete/rotate the junk (old sessions, tmp files, mail queue).
+`ls /proc/PID/fd | wc -l` vs `grep -i 'open files' /proc/PID/limits`; raise `LimitNOFILE`, fix the leak. Zombies (`ps aux | awk '$8=="Z"'`): fix or restart the **parent**, which must `wait()` for children. (See File Descriptors and the Process STAT Codes under Process Management.)
 
-**Script works manually, fails from cron**
-Minimal `PATH`/env, relative paths, `%` unescaped, no TTY. `* * * * * env > /tmp/cronenv`, use absolute paths, log to a file with `2>&1`.
+### "No Space Left on Device" With Free GBs
+
+Run `df -i`. Find the directory with the most entries (loop with `find | wc -l`), delete/rotate the junk (old sessions, tmp files, mail queue). (See the Disk Full Runbook.)
+
+### Script Works Manually but Fails From cron
+
+Minimal `PATH`/env, relative paths, `%` unescaped, no TTY. `* * * * * env > /tmp/cronenv`, use absolute paths, log to a file with `2>&1`. (See cron Pitfalls under Scheduling.)
+
+---
 
 *This document covers Linux Commands and Shell Scripting from beginner to DevOps-level. Practice these concepts hands-on for best results.*
