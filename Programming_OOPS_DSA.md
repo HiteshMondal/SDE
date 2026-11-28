@@ -6699,6 +6699,70 @@ Benchmarks of tiny snippets are easy to get wrong (the JIT compiler warms up and
 
 # Data Structures and Algorithms with Coding Patterns (Problem-Solving Templates)
 
+## Asymptotic Analysis and Complexity
+
+### Notations (non-negative f, g)
+
+| Notation | Meaning | Test |
+|---|---|---|
+| f = O(g) | grows **no faster** than g (upper bound) | ∃ c, n₀: f(n) ≤ c·g(n) for n ≥ n₀ |
+| f = Ω(g) | grows **no slower** than g (lower bound) | f(n) ≥ c·g(n) |
+| f = Θ(g) | same growth (tight) | both O(g) and Ω(g) |
+| f = o(g) | **strictly slower** | lim f/g = 0 |
+| f = ω(g) | **strictly faster** | lim f/g = ∞ |
+
+Limit rule for lim f/g: 0 → o (so also O); finite non-zero constant → Θ; ∞ → ω (so also Ω).
+
+- O/Ω/Θ describe the **growth of a function**. Best/worst/average describe **which input**. "Worst case is Θ(n²)" and "best case is Ω(n)" are both legal statements.
+- Reflexive and transitive. Θ is symmetric. f = O(g) ⇔ g = Ω(f).
+- O(f) + O(g) = O(max(f, g)). O(f)·O(g) = O(f·g).
+- Log bases do not matter: log_a n = Θ(log_b n). **Exponent bases do matter:** 2^(n+1) = Θ(2ⁿ), but 2^(2n) = 4ⁿ ≠ O(2ⁿ).
+- log(n!) = Θ(n log n). n! = o(nⁿ). n! = ω(2ⁿ). (n + a)^b = Θ(nᵇ).
+
+### Growth order (slow → fast)
+```text
+1 ≺ log log n ≺ log n ≺ (log n)² ≺ √n ≺ n ≺ n log n ≺ n² ≺ n³ ≺ nᵏ ≺ (log n)^(log n) ≺ n^(log n) ≺ 2ⁿ ≺ n! ≺ nⁿ
+```
+To compare two functions, take logs (`n^(log n)` vs `2ⁿ`: (log n)² vs n, so `2ⁿ` wins) or use the limit test.
+
+### Loop analysis patterns
+
+| Code | Time |
+|---|---|
+| `for i in range(n)` | n |
+| two nested loops to n | n² |
+| `for i in range(n): for j in range(i)` | n(n−1)/2 = Θ(n²) |
+| `i = 1; while i < n: i *= 2` | ⌈log₂ n⌉ |
+| `while n > 1: n //= 2` | ⌊log₂ n⌋ |
+| `for i in range(n): j = 1; while j < n: j *= 2` | n log n |
+| `for i in range(1, n+1): for j in range(i, n+1, i)` | n·Hₙ = Θ(n log n) (harmonic sum) |
+| `i = 1; while i <= n: for j in range(i): ...; i *= 2` | 1 + 2 + 4 + … + n = 2n − 1 = **Θ(n)** (not n log n) |
+| `i = 2; while i < n: i = i * i` | log log n |
+| recursion | write the recurrence (see Recursion section) |
+
+### Space complexity
+Auxiliary space = extra memory beyond the input. Recursion adds depth × frame size (recursive binary search O(log n); DFS O(h); naive recursive factorial O(n)). In-place algorithms use O(1) extra space.
+
+### Amortized analysis
+Average cost per operation over a **worst-case sequence** (no probability involved, unlike average case).
+- Dynamic array with doubling: n pushes cost ≤ 3n, so **O(1) amortized** push (one push can still cost O(n)).
+- Incrementing a k-bit binary counter n times: O(n) total, so O(1) amortized.
+- Stack with multipop: O(1) amortized.
+- Methods: aggregate, accounting (credits), potential.
+
+### Cost of common operations
+
+| Structure | Access | Search | Insert | Delete |
+|---|---|---|---|---|
+| Unsorted array | O(1) | O(n) | O(1) at end, O(n) elsewhere | O(n) |
+| Sorted array | O(1) | O(log n) | O(n) | O(n) |
+| Singly linked list | O(n) | O(n) | O(1) at head / after a given node | O(1) given predecessor |
+| Hash table | — | O(1) avg, O(n) worst | O(1) avg | O(1) avg |
+| BST | — | O(log n) avg, O(n) worst | same | same |
+| AVL / red-black | — | O(log n) | O(log n) | O(log n) |
+| Binary heap | find-min O(1) | O(n) | O(log n) | delete-min O(log n) |
+| Stack / queue | — | O(n) | O(1) | O(1) |
+
 ## Two Pointers
 
 ```python
@@ -7028,24 +7092,48 @@ def find_middle(head):
     return slow
 ```
 
-## Binary Search
+## Searching
 
+### Linear search
 ```python
-def binary_search(arr, target):
-    low, high = 0, len(arr) - 1
-
-    while low <= high:
-        mid = (low + high) // 2
-
-        if arr[mid] == target:
-            return mid
-        elif arr[mid] < target:
-            low = mid + 1
-        else:
-            high = mid - 1
-
+def linear_search(a, x):
+    for i, v in enumerate(a):
+        if v == x: return i
     return -1
 ```
+Best 1 comparison. Worst n (unsuccessful or last). Average (n+1)/2 for a successful search with equally likely positions. Works on unsorted data and linked lists.
+
+### Binary search (sorted array, random access)
+```python
+def binary_search(a, x):
+    lo, hi = 0, len(a) - 1
+    while lo <= hi:
+        mid = lo + (hi - lo) // 2          # (lo+hi)//2 can overflow in C/Java
+        if a[mid] == x: return mid
+        if a[mid] < x: lo = mid + 1
+        else:          hi = mid - 1
+    return -1
+
+def binary_search_rec(a, x, lo, hi):       # T(n) = T(n/2) + Θ(1)  →  Θ(log n); stack space O(log n)
+    if lo > hi: return -1
+    mid = (lo + hi) // 2
+    if a[mid] == x: return mid
+    return binary_search_rec(a, x, mid + 1, hi) if a[mid] < x else binary_search_rec(a, x, lo, mid - 1)
+```
+- Worst-case comparisons (one 3-way comparison per step): **⌊log₂ n⌋ + 1**. For n = 1000, that is 10.
+- Best case 1 (Θ(1)). Average ≈ log₂ n − 1 for a successful search.
+- Needs **random access**. On a linked list there are O(log n) comparisons but O(n) pointer moves, so O(n) overall.
+- If each step needs two comparisons (`==` and `<`), count 2 per step. Read the question for its counting rule.
+
+### Other searches
+
+| Method | Needs sorted? | Time | Note |
+|---|---|---|---|
+| Interpolation | yes, uniform data | O(log log n) average, O(n) worst | `pos = lo + (x−a[lo])·(hi−lo)/(a[hi]−a[lo])` |
+| Jump | yes | O(√n) | jump √n, then linear in the block |
+| Exponential | yes | O(log i) (i = position) | double the index, then binary search; good for unbounded lists |
+| Hash lookup | no | O(1) average | see Hashing |
+| BST lookup | no (tree) | O(h) | see BST |
 
 ### First Occurrence
 
@@ -7361,39 +7449,84 @@ def knapsack(weights, values, capacity):
     return dp[capacity]
 ```
 
-## Dynamic Programming (Subsequence / String)
+## Dynamic Programming: Theory and Classic Problems
+
+DP applies when a problem has **optimal substructure** and **overlapping subproblems**. Top-down = recursion + memo. Bottom-up = table. Time = (number of subproblems) × (cost per transition).
+Naive recursive Fibonacci: T(n) = T(n−1) + T(n−2) + 1 = Θ(φⁿ), φ ≈ 1.618. Calls(n) = 2F(n+1) − 1 (fib(5) → 15 calls). With memo: O(n).
+
+| Problem | Time | Space |
+|---|---|---|
+| LCS, edit distance | O(mn) | O(mn) (O(min(m,n)) if only the length is needed) |
+| LIS | O(n²) or O(n log n) | O(n) |
+| 0/1 knapsack | O(nW) (pseudo-polynomial) | O(nW), or O(W) with 1-D array |
+| Matrix chain | O(n³) | O(n²) |
+| Coin change | O(n·amount) | O(amount) |
+| Floyd–Warshall | O(V³) | O(V²) |
+| TSP (bitmask) | O(n²·2ⁿ) | O(n·2ⁿ) |
 
 ```python
-def longest_common_subsequence(a, b):
-    rows, cols = len(a), len(b)
-    dp = [[0] * (cols + 1) for _ in range(rows + 1)]
+def lcs(a, b):
+    m, n = len(a), len(b)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            dp[i][j] = dp[i-1][j-1] + 1 if a[i-1] == b[j-1] else max(dp[i-1][j], dp[i][j-1])
+    return dp[m][n]                         # lcs("AGGTAB", "GXTXAYB") = 4  ("GTAB")
 
-    for i in range(1, rows + 1):
-        for j in range(1, cols + 1):
-            if a[i - 1] == b[j - 1]:
-                dp[i][j] = dp[i - 1][j - 1] + 1
-            else:
-                dp[i][j] = max(
-                    dp[i - 1][j],
-                    dp[i][j - 1]
-                )
+def edit_distance(a, b):                    # insert / delete / replace, each cost 1
+    m, n = len(a), len(b)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(m + 1): dp[i][0] = i
+    for j in range(n + 1): dp[0][j] = j
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            dp[i][j] = dp[i-1][j-1] if a[i-1] == b[j-1] else 1 + min(dp[i-1][j], dp[i][j-1], dp[i-1][j-1])
+    return dp[m][n]                         # edit_distance("kitten", "sitting") = 3
 
-    return dp[rows][cols]
+from bisect import bisect_left
+def lis_length(nums):                       # strictly increasing, O(n log n)
+    tails = []
+    for x in nums:
+        i = bisect_left(tails, x)
+        if i == len(tails): tails.append(x)
+        else: tails[i] = x
+    return len(tails)                       # (O(n²) version: dp[i] = 1 + max(dp[j]) for j<i, nums[j]<nums[i])
+
+def matrix_chain(p):                        # matrix i has size p[i-1] × p[i]
+    n = len(p) - 1
+    dp = [[0] * (n + 1) for _ in range(n + 1)]
+    for L in range(2, n + 1):
+        for i in range(1, n - L + 2):
+            j = i + L - 1
+            dp[i][j] = min(dp[i][k] + dp[k+1][j] + p[i-1] * p[k] * p[j] for k in range(i, j))
+    return dp[1][n]                         # matrix_chain([40, 20, 30, 10, 30]) = 26000  → ((A(BC))D)
+
+def min_coins(coins, amt):
+    INF = float("inf"); dp = [0] + [INF] * amt
+    for a in range(1, amt + 1):
+        for c in coins:
+            if c <= a: dp[a] = min(dp[a], dp[a - c] + 1)
+    return dp[amt] if dp[amt] != INF else -1
+
+def count_ways(coins, amt):                 # combinations: coin loop OUTSIDE (inside would count permutations)
+    dp = [1] + [0] * amt
+    for c in coins:
+        for a in range(c, amt + 1): dp[a] += dp[a - c]
+    return dp[amt]
+
+def subset_sum(nums, target):               # O(n·target)
+    dp = [True] + [False] * target
+    for x in nums:
+        for s in range(target, x - 1, -1): dp[s] = dp[s] or dp[s - x]
+    return dp[target]
 ```
+Matrix chain facts: multiplying p×q by q×r costs p·q·r scalar multiplications. The number of parenthesisations of n matrices is Catalan(n−1).
 
-### Longest Increasing Subsequence
-
-```python
-def length_of_lis(nums):
-    dp = [1] * len(nums)
-
-    for i in range(len(nums)):
-        for j in range(i):
-            if nums[j] < nums[i]:
-                dp[i] = max(dp[i], dp[j] + 1)
-
-    return max(dp, default=0)
-```
+Useful identities:
+- Longest palindromic subsequence = LCS(s, reverse(s)).
+- Shortest common supersequence = m + n − LCS.
+- Edit distance with only insert/delete = m + n − 2·LCS.
+- Rod cutting: `dp[i] = max(price[j] + dp[i−j])`, O(n²).
 
 ## Dynamic Programming (State Machine)
 
@@ -7430,16 +7563,19 @@ def solve(nums):
 
 ## Greedy
 
+A greedy algorithm repeatedly makes the locally best choice. It is correct only if the problem has the **greedy-choice property** (a locally best choice is part of some optimal solution) and **optimal substructure**. Proofs use an exchange argument.
+
+| Greedy works | Greedy fails |
+|---|---|
+| Activity selection (earliest finish), fractional knapsack, Huffman, Kruskal, Prim, Dijkstra (non-negative), job sequencing, optimal merge | 0/1 knapsack; coin change with {1, 3, 4} for 6 (greedy 4+1+1 = 3 coins, optimal 3+3 = 2); shortest paths with negative edges; TSP |
+
 ```python
-def max_profit(prices):
-    min_price = float("inf")
-    max_profit = 0
-
-    for price in prices:
-        min_price = min(min_price, price)
-        max_profit = max(max_profit, price - min_price)
-
-    return max_profit
+def max_profit(prices):                     # one-pass buy/sell
+    min_price, best = float("inf"), 0
+    for p in prices:
+        min_price = min(min_price, p)
+        best = max(best, p - min_price)
+    return best
 ```
 
 ### Activity Selection
@@ -7475,6 +7611,35 @@ def assign_cookies(children, cookies):
 
     return i
 ```
+
+### Fractional Knapsack
+Sort by value/weight, take whole items, then a fraction of the next one. O(n log n).
+Items (v, w) = (60, 10), (100, 20), (120, 30), W = 50: ratios 6, 5, 4. Take 10 + 20, then 20 of the 30 → 60 + 100 + 80 = **240**. The 0/1 optimum is 220, so greedy is not optimal for 0/1.
+
+### Job Sequencing with Deadlines (unit-time jobs)
+Sort by profit (descending). Put each job in the **latest free slot ≤ its deadline**, or skip it.
+Jobs (profit, deadline): a(100, 2), b(19, 1), c(27, 2), d(25, 1), e(15, 3) → a → slot 2, c → slot 1, d rejected, b rejected, e → slot 3. Profit **142**. O(n²), or O(n log n) with union-find.
+
+### Huffman Coding / Optimal Merge Pattern
+Repeatedly merge the two smallest weights using a min-heap. n symbols → n − 1 merges, **O(n log n)**. The result is a prefix-free code. Cost = Σ weight × depth.
+```python
+import heapq, itertools
+def huffman_codes(freq):
+    tie = itertools.count()
+    heap = [(w, next(tie), s) for s, w in freq.items()]
+    heapq.heapify(heap)
+    while len(heap) > 1:
+        w1, _, a = heapq.heappop(heap); w2, _, b = heapq.heappop(heap)
+        heapq.heappush(heap, (w1 + w2, next(tie), (a, b)))
+    codes = {}
+    def walk(node, code):
+        if isinstance(node, tuple): walk(node[0], code + "0"); walk(node[1], code + "1")
+        else: codes[node] = code or "0"
+    walk(heap[0][2], "")
+    return codes
+```
+Frequencies a:45, b:13, c:12, d:16, e:9, f:5 (×1000) → code lengths 1, 3, 3, 3, 4, 4 → 45 + 39 + 36 + 48 + 36 + 20 = **224** vs 300 for 3-bit fixed codes.
+Optimal merge of file sizes 20, 30, 10, 5, 30: merges cost 15, 35, 60, 95 → **205** total.
 
 ## BFS / DFS (Graph Traversal)
 
@@ -7745,6 +7910,99 @@ def level_order(root):
     return result
 ```
 
+## Binary Tree Properties and Construction
+
+```python
+class TreeNode:
+    def __init__(self, val, left=None, right=None): self.val, self.left, self.right = val, left, right
+```
+Height h counts **edges** (single node = 0, empty tree = −1). Traversals take O(n) time and O(h) stack space.
+
+- n nodes → n − 1 edges and **n + 1 null pointers**.
+- Max nodes at level l: 2ˡ. Max nodes with height h: 2^(h+1) − 1. Min nodes with height h: h + 1. Min height for n nodes: ⌊log₂ n⌋.
+- n₀ (leaves) = n₂ + 1, where n₂ = nodes with two children. Full binary tree: n = 2·leaves − 1. Every node has 0 or k children: leaves = (k−1)·internal + 1.
+- Number of distinct binary trees with n nodes (and number of BSTs on n distinct keys) = Catalan Cₙ = C(2n, n)/(n+1): 1, 1, 2, 5, 14, 42. Labelled trees: n!·Cₙ.
+- Complete binary tree in an array (1-based): parent ⌊i/2⌋, children 2i and 2i+1.
+
+### Which traversals identify a tree?
+| Given | Unique tree? |
+|---|---|
+| inorder + preorder / postorder / level-order | **yes** |
+| preorder + postorder | only if every node has 0 or 2 children (full tree) |
+| BST preorder alone or postorder alone | yes (inorder of a BST is just sorted keys) |
+
+```python
+def build(pre, ino):                       # pre = A B D E C F, ino = D B E A F C
+    if not pre: return None
+    root = TreeNode(pre[0]); k = ino.index(pre[0])
+    root.left  = build(pre[1:k+1], ino[:k])
+    root.right = build(pre[k+1:], ino[k+1:])
+    return root                            # postorder of this tree: D E B F C A
+```
+
+## Binary Search Tree (BST)
+
+Left subtree < node < right subtree. **Inorder traversal = sorted order.**
+
+```python
+def bst_insert(root, key):
+    if root is None: return TreeNode(key)
+    if key < root.val: root.left = bst_insert(root.left, key)
+    elif key > root.val: root.right = bst_insert(root.right, key)
+    return root
+
+def bst_search(root, key):
+    while root and root.val != key:
+        root = root.left if key < root.val else root.right
+    return root
+
+def bst_min(node):
+    while node.left: node = node.left
+    return node
+
+def bst_delete(root, key):
+    if root is None: return None
+    if key < root.val: root.left = bst_delete(root.left, key)
+    elif key > root.val: root.right = bst_delete(root.right, key)
+    else:
+        if root.left is None: return root.right            # leaf or one child
+        if root.right is None: return root.left
+        s = bst_min(root.right)                            # two children: inorder successor
+        root.val = s.val
+        root.right = bst_delete(root.right, s.val)
+    return root
+
+def is_bst(node, lo=float("-inf"), hi=float("inf")):
+    return node is None or (lo < node.val < hi and is_bst(node.left, lo, node.val) and is_bst(node.right, node.val, hi))
+```
+- Search/insert/delete cost O(h): **O(log n) for random insertions, O(n) worst** (keys inserted in sorted order give a skewed tree of height n − 1).
+- Preorder of a BST is an insertion order that rebuilds the same BST.
+- Inorder successor: if there is a right subtree, its minimum; otherwise the lowest ancestor whose left subtree contains the node.
+- Min / max: leftmost / rightmost node, O(h).
+
+**Search-path rule (very common in GATE):** while searching key k, every key examined after going left at x must be **< x** and after going right at x must be **> x**.
+Searching 55: `40, 60, 45, 50, 55` is a valid path. `40, 60, 30, 50, 55` is not (30 < 40 after going right at 40).
+
+## AVL Tree (height-balanced BST)
+
+Balance factor = height(left) − height(right) ∈ {−1, 0, 1} for every node.
+
+| Case | Insertion in | Fix |
+|---|---|---|
+| LL | left subtree of left child | right rotation at the unbalanced node |
+| RR | right subtree of right child | left rotation |
+| LR | right subtree of left child | left rotation on the child, then right rotation on the node |
+| RL | left subtree of right child | right rotation on the child, then left rotation on the node |
+
+```python
+def rotate_right(y): x = y.left;  y.left = x.right;  x.right = y; return x      # new subtree root = x
+def rotate_left(x):  y = x.right; x.right = y.left;  y.left = x;  return y
+```
+- Search, insert, delete: **O(log n)**. Insertion needs at most **one** (single or double) rotation. Deletion may need O(log n) rotations.
+- Minimum nodes for height h: **N(h) = N(h−1) + N(h−2) + 1**, N(0) = 1, N(1) = 2 → 1, 2, 4, 7, 12, 20. Height ≤ 1.44·log₂(n + 2).
+- Example: insert 10, 20, 30, 40, 50, 25 → 10, 20, 30 triggers RR (root 20). 50 triggers RR at 30. 25 triggers an RL double rotation at 20. Final preorder: **30 20 10 25 40 50**.
+- Red-black tree: height ≤ 2·log₂(n + 1), fewer rotations on update. B-trees are in the DBMS file.
+
 ## Prefix Sum
 
 ```python
@@ -7802,29 +8060,49 @@ def apply_range_updates(n, updates):
     return result
 ```
 
-## Hash Map / Frequency Counting
+## Hashing
 
+A hash table maps key → slot with `h(k)` in `0..m−1`. **Load factor α = n/m** (n keys, m slots).
+
+**Hash functions:** division `h(k) = k mod m` (choose m prime, not a power of 2), multiplication `⌊m·(k·A mod 1)⌋`, mid-square, folding. A good function spreads keys uniformly (simple uniform hashing assumption).
+
+### Collision resolution
+
+| Method | How | Search cost (expected) | Notes |
+|---|---|---|---|
+| **Chaining** | each slot holds a list | unsuccessful Θ(1 + α), successful ≈ 1 + α/2 | α may exceed 1; worst case O(n) if all keys collide |
+| **Linear probing** | `(h(k) + i) mod m` | unsuccessful ≈ ½(1 + 1/(1−α)²) | **primary clustering** |
+| **Quadratic probing** | `(h(k) + c₁i + c₂i²) mod m` | better than linear | secondary clustering; may not reach all slots |
+| **Double hashing** | `(h₁(k) + i·h₂(k)) mod m` | unsuccessful ≈ 1/(1−α), successful ≈ (1/α)·ln(1/(1−α)) | best open addressing; h₂ must be non-zero and coprime with m |
+
+Open addressing needs α < 1 (n ≤ m). **Deletion** must mark a slot as "deleted" (tombstone), not empty, or later probes stop early. Rehash (typically double m) when α passes a threshold.
+
+### Worked example: m = 10, h(k) = k mod 10, keys 12, 18, 13, 2, 3, 23, 5, 15
+```text
+Chaining (append at end of chain):  [2]: 12→2   [3]: 13→3→23   [5]: 5→15   [8]: 18
+
+Linear probing:
+ 12→2   18→8   13→3
+ 2 : slot2 taken, 3 taken → 4
+ 3 : 3, 4 taken → 5
+ 23: 3, 4, 5 taken → 6
+ 5 : 5, 6 taken → 7
+ 15: 5, 6, 7, 8 taken → 9
+ table: [_,_,12,13,2,3,23,5,18,15]
+```
+Double hashing example: m = 7, h₁ = k mod 7, h₂ = 1 + (k mod 5). Insert 10, 17, 24: 10 → 3. 17 → 3 taken, h₂ = 3, (3 + 3) mod 7 = 6. 24 → 3 taken, h₂ = 5, (3 + 5) mod 7 = 1.
+
+### Collision counting
+- Expected colliding pairs for n keys in m slots ≈ C(n, 2)/m.
+- P(no collision) = Π_{i=0}^{n−1} (1 − i/m). Birthday paradox: ~√m keys already give a good chance of a collision.
+- Pigeonhole: n > m forces a collision.
+- Universal and perfect hashing avoid worst-case behaviour (perfect hashing gives O(1) worst-case search for a static key set).
+
+### Frequency-map patterns
 ```python
 from collections import Counter
-
-def frequency_count(nums):
-    return Counter(nums)
-```
-
-```python
-nums = [2,5,7,2,4,9,1,9,1]
-freq = {}
-
-'''
-for i in nums:
-  if i in freq: freq[i] += 1
-  else: freq[i] = 1
-'''
-for i in nums:
-    freq[i] = freq.get(i, 0) + 1  # dictionary.get(key, default_value)
-
-print(freq)        # {2: 2, 5: 1, 7: 1, 4: 1, 9: 2, 1: 2}
-print(len(freq))   # 6
+freq = Counter(nums)                          # or: freq[x] = freq.get(x, 0) + 1
+print(freq, len(freq))
 ```
 
 ### Two Sum
@@ -7859,24 +8137,66 @@ def group_anagrams(words):
     return list(groups.values())
 ```
 
-## Stack
+## Stack and Queue
+
+**Stack (LIFO):** push, pop, peek all O(1). Array version keeps a `top` index. Linked version pushes/pops at the head. Overflow = push on full, underflow = pop on empty.
+**Queue (FIFO):** enqueue at rear, dequeue at front, O(1).
+
+### Circular queue (array of size n)
+- `rear = (rear + 1) % n`, `front = (front + 1) % n`.
+- **One-slot-wasted convention:** empty when `front == rear`, full when `(rear + 1) % n == front`, usable capacity n − 1, size = `(rear − front + n) % n`.
+- With a separate `count` variable all n slots are usable. Read the convention given in the question.
+- Linked queue: keep head (front) and tail (rear) pointers, so both operations are O(1).
+- Deque: insert and delete at both ends, O(1). Priority queue: see Binary Heap.
+
+### Building one from the other
+- **Queue from two stacks:** enqueue → push on `in`. Dequeue → if `out` is empty, pop everything from `in` onto `out`, then pop from `out`. **O(1) amortized**, one dequeue can cost O(n).
+- **Stack from two queues:** make push O(n) (move all older items behind the new one) or make pop O(n). A single queue also works: push, then rotate n − 1 times.
+- **Min-stack:** a second stack of running minima gives O(1) `get_min`.
+
+### Infix → postfix and evaluation
+Precedence: `^` (right-associative) > `* /` > `+ -` (left-associative). Pop operators of **higher, or equal and left-associative** precedence before pushing.
+```python
+PREC = {"+": 1, "-": 1, "*": 2, "/": 2, "^": 3}
+def to_postfix(tokens):                         # e.g. ["(", "a", "+", "b", ")", "*", "c"]
+    out, st = [], []
+    for t in tokens:
+        if t == "(": st.append(t)
+        elif t == ")":
+            while st[-1] != "(": out.append(st.pop())
+            st.pop()
+        elif t in PREC:
+            while st and st[-1] != "(" and (PREC[st[-1]] > PREC[t] or (PREC[st[-1]] == PREC[t] and t != "^")):
+                out.append(st.pop())
+            st.append(t)
+        else: out.append(t)
+    return out + st[::-1]
+
+def eval_postfix(tokens):                       # "2 3 1 * + 9 -"  →  -4
+    st = []
+    for t in tokens:
+        if t in "+-*/":
+            b, a = st.pop(), st.pop()           # second operand is popped first
+            st.append({"+": a+b, "-": a-b, "*": a*b, "/": a/b}[t])
+        else: st.append(float(t))
+    return st[0]
+```
+- `a+b*c-d` → `a b c * + d -`. `(a+b)*(c-d)` → `a b + c d - *`. `a^b^c` → `a b c ^ ^`.
+- Prefix: reverse the infix string, swap `(` and `)`, convert, reverse the result.
+- Operand stack depth for evaluation = maximum number of pending operands. Operator stack depth in conversion depends on the nesting.
+
+### Stack permutations
+Pushing 1, 2, …, n in order and popping at any time gives **Cₙ (Catalan)** distinct output sequences: n = 3 → 5, n = 4 → 14. An output is valid iff it does **not contain the pattern 3-1-2** (a larger value, then a smaller, then a middle one: e.g. `3 1 2` for n = 3 is impossible). A queue allows only one output order.
+
+### Applications
+Stack: recursion/call stack, undo, DFS, parentheses matching, expression evaluation, backtracking. Queue: BFS, scheduling, buffering.
 
 ```python
 def is_valid_parentheses(s):
-    stack = []
-    pairs = {
-        ")": "(",
-        "]": "[",
-        "}": "{"
-    }
-
+    stack, pairs = [], {")": "(", "]": "[", "}": "{"}
     for ch in s:
-        if ch in "([{":
-            stack.append(ch)
-        else:
-            if not stack or stack.pop() != pairs[ch]:
-                return False
-
+        if ch in "([{": stack.append(ch)
+        elif not stack or stack.pop() != pairs[ch]: return False
     return not stack
 ```
 
@@ -7933,20 +8253,67 @@ def largest_rectangle(heights):
     return max_area
 ```
 
-## Heap / Priority Queue
+## Binary Heap and Priority Queue
+
+A binary heap is a **complete binary tree** stored in an array with the heap property (max-heap: parent ≥ children; min-heap: parent ≤ children).
+
+| Indexing | Parent | Left | Right |
+|---|---|---|---|
+| 1-based | ⌊i/2⌋ | 2i | 2i + 1 |
+| 0-based | (i−1)//2 | 2i + 1 | 2i + 2 |
+
+- Height = ⌊log₂ n⌋. Leaves occupy the last ⌈n/2⌉ positions (0-based indices ⌊n/2⌋ … n−1). Internal nodes: ⌊n/2⌋.
+- Smallest element of a **max-heap** is at a leaf. Searching an arbitrary key is O(n). Finding the max of a min-heap is O(n).
+
+| Operation | Cost |
+|---|---|
+| find-max (max-heap) | O(1) |
+| insert (append, **sift up**) | O(log n) |
+| extract-max (move last to root, **sift down**) | O(log n) |
+| build-heap (bottom-up heapify) | **O(n)**; repeated insertion costs O(n log n) |
+| delete / change key at a known position | O(log n) |
+| merge two binary heaps | O(n) |
+| heap sort | O(n log n), in place, not stable |
+
+Build-heap is O(n) because Σ over levels of (nodes at height h) × h = Σ n/2^(h+1)·h = O(n).
 
 ```python
-import heapq
+def sift_down(a, i, n):                  # max-heap, 0-based
+    while True:
+        l, r, big = 2*i + 1, 2*i + 2, i
+        if l < n and a[l] > a[big]: big = l
+        if r < n and a[r] > a[big]: big = r
+        if big == i: return
+        a[i], a[big] = a[big], a[i]; i = big
 
-def kth_smallest(nums, k):
-    heap = nums[:]
-    heapq.heapify(heap)
+def build_max_heap(a):
+    for i in range(len(a)//2 - 1, -1, -1): sift_down(a, i, len(a))
 
-    for _ in range(k - 1):
-        heapq.heappop(heap)
+def heap_insert(a, x):
+    a.append(x); i = len(a) - 1
+    while i > 0 and a[(i-1)//2] < a[i]:
+        a[(i-1)//2], a[i] = a[i], a[(i-1)//2]; i = (i-1)//2
 
-    return heapq.heappop(heap)
+def heap_sort(a):
+    build_max_heap(a)
+    for end in range(len(a) - 1, 0, -1):
+        a[0], a[end] = a[end], a[0]; sift_down(a, 0, end)
 ```
+Python's `heapq` is a **min-heap**: `heappush`/`heappop` O(log n), `heapify` O(n).
+
+**Trace:** build a max-heap from `[4, 10, 3, 5, 1]`. Sift down index 1 (10 is fine), then index 0: swap 4↔10, then 4↔5 → `[10, 5, 3, 4, 1]`. Insert 8: append at index 5, swap with parent 3 → `[10, 5, 8, 4, 1, 3]`.
+
+**Count of distinct heaps:** H(n) = C(n−1, L)·H(L)·H(R), where L and R are the sizes of the two subtrees of the complete tree: H(1..5) = 1, 1, 2, 3, 8.
+
+### Priority-queue implementations
+
+| Structure | insert | extract-min |
+|---|---|---|
+| unsorted array / list | O(1) | O(n) |
+| sorted array | O(n) | O(1) |
+| balanced BST | O(log n) | O(log n) |
+| binary heap | O(log n) | O(log n) |
+| Fibonacci heap | O(1) amortized | O(log n) amortized (decrease-key O(1) amortized) |
 
 ### Top K Elements
 
@@ -8060,64 +8427,40 @@ def can_attend_meetings(intervals):
 
 ## Linked List
 
-A linked list is a linear data structure where elements are not stored in contiguous memory locations. Instead, each element is an independent object called a Node. Every node contains two parts: the data (the value being stored) and a pointer/reference to the next node in the sequence.
+Each node holds data and a pointer to the next node (doubly: also `prev`; circular: the last node points back to the first).
 
 ```python
 class Node:
-    """A single node in a linked list."""
-    def __init__(self, data):
-        self.data = data  # Stores the value
-        self.next = None  # Points to the next node (initially None)
+    def __init__(self, data, next=None): self.data, self.next = data, next
 
+def insert_front(head, x): return Node(x, head)                       # O(1)
+def insert_after(node, x): node.next = Node(x, node.next)             # O(1)
+def delete_value(head, x):                                            # O(n)
+    dummy = Node(None, head); p = dummy
+    while p.next and p.next.data != x: p = p.next
+    if p.next: p.next = p.next.next
+    return dummy.next
+def delete_given_node(node):                                          # O(1): only a pointer to a NON-last node
+    node.data = node.next.data; node.next = node.next.next
 
-class LinkedList:
-    """The linked list wrapper class."""
-    def __init__(self):
-        self.head = None  # The start of the list is initially empty
-
-    def append(self, data):
-        """Adds a new node to the end of the list."""
-        new_node = Node(data)
-        
-        # If the list is empty, make the new node the head
-        if not self.head:
-            self.head = new_node
-            return
-            
-        # Otherwise, traverse to the last node
-        current = self.head
-        while current.next:
-            current = current.next
-            
-        # Link the last node to the new node
-        current.next = new_node
-
-    def display(self):
-        """Prints the entire linked list."""
-        current = self.head
-        elements = []
-        
-        while current:
-            elements.append(str(current.data))
-            current = current.next
-            
-        print(" -> ".join(elements) + " -> None")
-
-
-# --- How to use it ---
-if __name__ == "__main__":
-    # Create a new Linked List
-    my_list = LinkedList()
-
-    # Append data
-    my_list.append(10)
-    my_list.append(20)
-    my_list.append(30)
-
-    # Display the list
-    # Output: 10 -> 20 -> 30 -> None
-    my_list.display()
+class DNode:                                                          # doubly linked
+    def __init__(self, data): self.data, self.prev, self.next = data, None, None
 ```
+
+| Operation | Singly (head only) | Singly + tail | Doubly + tail | Circular singly + tail ptr |
+|---|---|---|---|---|
+| Insert at front | O(1) | O(1) | O(1) | O(1) |
+| Insert at end | O(n) | O(1) | O(1) | O(1) |
+| Delete first | O(1) | O(1) | O(1) | O(1) |
+| Delete last | O(n) | **O(n)** (needs predecessor) | **O(1)** | **O(n)** |
+| Search / access i-th | O(n) | O(n) | O(n) | O(n) |
+| Insert after a given node | O(1) | O(1) | O(1) | O(1) |
+| Insert/delete **before** a given node | O(n) | O(n) | O(1) | O(n) |
+
+- No binary search on a linked list (no random access). Sorting a list: merge sort O(n log n) with O(1) extra; insertion sort O(n²).
+- Extra space: doubly needs a second pointer per node (an XOR-linked list stores `prev ⊕ next` in one field).
+- A stack uses the head. A queue uses head for dequeue and tail for enqueue.
+- Array vs list: array O(1) index and cache friendly, list O(1) insertion given a position and no resize cost.
 
 ### Reverse Linked List
 
@@ -8177,6 +8520,31 @@ def remove_nth_from_end(head, n):
 
     return dummy.next
 ```
+
+## Arrays: Address Calculation and Special Matrices
+
+Let `B` = base address, `w` = element size in bytes.
+
+| Layout | Address of element |
+|---|---|
+| 1-D, A[L..U] | `B + (i − L)·w` (number of elements = U − L + 1) |
+| 2-D, **row-major**, rows Lr..Ur, cols Lc..Uc (C = number of columns) | `B + ((i − Lr)·C + (j − Lc))·w` |
+| 2-D, **column-major** (R = number of rows) | `B + ((j − Lc)·R + (i − Lr))·w` |
+| 3-D A[p][q][r] row-major, 0-based | `B + ((i·q + j)·r + k)·w` |
+
+**Example:** `int a[10][20]`, B = 1000, w = 4. Address of a[3][5]: row-major = 1000 + (3·20 + 5)·4 = **1260**; column-major = 1000 + (5·10 + 3)·4 = **1212**. C stores arrays row-major. Fortran/MATLAB use column-major.
+
+### Triangular and banded matrices (stored compactly in a 1-D array)
+- **Lower triangular**, n×n, stored row by row, 0-based: `index(i, j) = i(i + 1)/2 + j` (i ≥ j). Total stored = n(n + 1)/2. 1-based: `i(i − 1)/2 + j`.
+- **Upper triangular** stored row by row, 0-based: `index(i, j) = i·n − i(i − 1)/2 + (j − i)` (j ≥ i).
+- **Tridiagonal** (|i − j| ≤ 1), row by row, 0-based: `index(i, j) = 2i + j`. Total 3n − 2 elements.
+- **Symmetric** matrices store only one triangle.
+
+### Sparse matrices
+Triplet form `(row, col, value)` costs 3·nnz words. It saves space when nnz < m·n/3. CSR stores `values`, `col_idx`, `row_ptr` (nnz + nnz + m + 1 words). Element access takes O(nnz in the row) instead of O(1).
+
+### Array vs dynamic array
+Index O(1). Insert/delete in the middle O(n). Dynamic array append is O(1) amortized (capacity doubles).
 
 ## Matrix Traversal
 
@@ -8385,38 +8753,105 @@ def topological_sort(graph):
     return order[::-1]
 ```
 
-## Dijkstra's Algorithm
+## Shortest Path Algorithms
+
+| Algorithm | Problem | Time | Negative edges? |
+|---|---|---|---|
+| BFS | single source, unweighted | O(V + E) | n/a |
+| Dijkstra | single source | O(V²) with array; **O((V+E) log V)** binary heap; O(E + V log V) Fibonacci heap | **No** |
+| Bellman–Ford | single source | **O(VE)** | Yes; detects negative cycles |
+| Relax in topological order | single source on a DAG | O(V + E) | Yes |
+| Floyd–Warshall | all pairs | **O(V³)** | Yes (no negative cycle) |
+| Johnson | all pairs, sparse | O(V² log V + VE) | Yes |
+
+Dense graph (E ≈ V²): array Dijkstra O(V²) beats heap Dijkstra O(V² log V).
 
 ```python
 import heapq
 
 def dijkstra(graph, start):
-    distances = {
-        node: float("inf")
-        for node in graph
-    }
-
+    distances = {node: float("inf") for node in graph}
     distances[start] = 0
     heap = [(0, start)]
-
     while heap:
         distance, node = heapq.heappop(heap)
-
         if distance > distances[node]:
             continue
-
         for neighbor, weight in graph[node]:
             new_distance = distance + weight
-
             if new_distance < distances[neighbor]:
                 distances[neighbor] = new_distance
-                heapq.heappush(
-                    heap,
-                    (new_distance, neighbor)
-                )
-
+                heapq.heappush(heap, (new_distance, neighbor))
     return distances
+
+def bellman_ford(n, edges, src):               # edges: (u, v, w)
+    dist = [float("inf")] * n; dist[src] = 0
+    for _ in range(n - 1):                     # a shortest path has ≤ n−1 edges
+        changed = False
+        for u, v, w in edges:
+            if dist[u] + w < dist[v]: dist[v] = dist[u] + w; changed = True
+        if not changed: break
+    for u, v, w in edges:                      # one more pass: any improvement → negative cycle
+        if dist[u] + w < dist[v]: return None
+    return dist
+
+def floyd_warshall(d):                         # d[i][i] = 0, missing edge = inf; modifies d
+    n = len(d)
+    for k in range(n):                         # k = allowed intermediate vertices 0..k
+        for i in range(n):
+            for j in range(n):
+                if d[i][k] + d[k][j] < d[i][j]: d[i][j] = d[i][k] + d[k][j]
+    return d                                   # d[i][i] < 0 afterwards ⇒ negative cycle
 ```
+
+### Facts
+- **Why Dijkstra fails with negative edges:** A→B = 3, A→C = 5, C→B = −3. Dijkstra finalises B at 3, but the true distance is 5 − 3 = 2.
+- Relaxation: `if d[u] + w < d[v]: d[v] = d[u] + w`. After i passes of Bellman–Ford, all shortest paths with ≤ i edges are correct.
+- A shortest path (no negative cycle) is simple and has ≤ V − 1 edges.
+- 0-1 BFS (edge weights 0 or 1) uses a deque in O(V + E). Equal weights → plain BFS.
+- Longest path in a DAG: negate the weights, or take max in the DAG relaxation.
+- Dijkstra gives a shortest-path **tree**. Dijkstra on an undirected graph with a negative edge is invalid (the edge is a negative cycle).
+
+## Minimum Spanning Tree (MST)
+
+A spanning tree of a connected graph has **V − 1 edges**, connects all vertices and has no cycle.
+
+- **Cut property:** the lightest edge crossing any cut belongs to some MST. (If it is the unique lightest, it belongs to **every** MST.)
+- **Cycle property:** the heaviest edge on a cycle (if strictly heaviest) is in **no** MST.
+- If all edge weights are **distinct**, the MST is **unique**. With equal weights there may be several MSTs, but all have the same total weight and the same multiset of edge weights.
+- The minimum-weight edge is always in some MST. The MST also minimises the maximum edge on the path between any two vertices (**bottleneck** property).
+- Maximum spanning tree: negate weights, or sort descending.
+- Number of spanning trees of K_n = n^(n−2) (Cayley). In general, use Kirchhoff's matrix-tree theorem.
+
+```python
+import heapq
+
+def kruskal(n, edges):                       # edges: (w, u, v); uses the UnionFind class defined earlier
+    uf, mst, total = UnionFind(n), [], 0
+    for w, u, v in sorted(edges):            # O(E log E) = O(E log V)
+        if uf.union(u, v): mst.append((u, v, w)); total += w
+    return total, mst
+
+def prim(graph, start=0):                    # graph[u] = [(v, w), ...]
+    seen, heap, total = set(), [(0, start)], 0
+    while heap and len(seen) < len(graph):
+        w, u = heapq.heappop(heap)
+        if u in seen: continue
+        seen.add(u); total += w
+        for v, wt in graph[u]:
+            if v not in seen: heapq.heappush(heap, (wt, v))
+    return total
+```
+
+| Algorithm | Idea | Time |
+|---|---|---|
+| Kruskal | sort edges, add if it joins two different components (union-find) | O(E log E) = O(E log V) |
+| Prim | grow one tree, always add the cheapest edge leaving it | O(V²) array; O(E log V) binary heap; O(E + V log V) Fibonacci heap |
+| Borůvka | each component adds its cheapest edge, in parallel rounds | O(E log V) |
+
+Kruskal is better for sparse graphs; Prim with an array for dense graphs.
+
+**Example:** edges A-B 4, A-C 1, B-C 2, B-D 5, C-D 8, D-E 3, C-E 9. Kruskal picks A-C (1), B-C (2), D-E (3), skips A-B (4, forms a cycle), picks B-D (5): total **11** with 4 edges for 5 vertices. Prim from A gives the same tree.
 
 ## Trie / Prefix tree
 
@@ -8556,46 +8991,88 @@ def set_bit_positions(mask):
     return positions
 ```
 
-## Divide and Conquer
+## Sorting Algorithms and Divide and Conquer
+
+| Algorithm | Best | Average | Worst | Extra space | Stable | Notes |
+|---|---|---|---|---|---|---|
+| Bubble (with `swapped` flag) | n | n² | n² | O(1) | yes | swaps = number of inversions |
+| Selection | n² | n² | n² | O(1) | no (swap version) | ≤ n−1 swaps; always n(n−1)/2 comparisons |
+| Insertion | n | n² | n² | O(1) | yes | time = Θ(n + inversions); best for nearly sorted data and online |
+| Merge | n log n | n log n | n log n | O(n) arrays | yes | best for linked lists (O(1) extra) and external sorting |
+| Quick | n log n | n log n | **n²** | O(log n) avg stack (O(n) worst) | no | in-place, fastest in practice |
+| Heap | n log n | n log n | n log n | O(1) | no | build-heap O(n) + n extractions |
+| Counting | n + k | n + k | n + k | O(n + k) | yes | integer keys in 0..k−1, not comparison based |
+| Radix (LSD) | d(n + k) | d(n + k) | d(n + k) | O(n + k) | yes | needs a stable digit sort |
+| Bucket | n + k | n + k | n² | O(n + k) | yes | uniform input |
+
+Python's `sorted()` is Timsort: stable, O(n log n), O(n) on already-sorted runs.
 
 ```python
-def merge_sort(arr):
-    if len(arr) <= 1:
-        return arr
+def insertion_sort(a):
+    for i in range(1, len(a)):
+        key, j = a[i], i - 1
+        while j >= 0 and a[j] > key:
+            a[j + 1] = a[j]; j -= 1
+        a[j + 1] = key
 
-    mid = len(arr) // 2
+def selection_sort(a):
+    n = len(a)
+    for i in range(n - 1):
+        m = min(range(i, n), key=a.__getitem__)
+        a[i], a[m] = a[m], a[i]
 
-    left = merge_sort(arr[:mid])
-    right = merge_sort(arr[mid:])
+def bubble_sort(a):
+    n = len(a)
+    for p in range(n - 1):
+        swapped = False
+        for j in range(n - 1 - p):
+            if a[j] > a[j + 1]:
+                a[j], a[j + 1] = a[j + 1], a[j]; swapped = True
+        if not swapped: break                      # best case Θ(n)
 
-    result = []
-    i = j = 0
+def merge_sort_count(a):                           # returns (sorted list, number of inversions)
+    if len(a) <= 1: return a, 0
+    mid = len(a) // 2
+    L, x = merge_sort_count(a[:mid]); R, y = merge_sort_count(a[mid:])
+    out, i, j, inv = [], 0, 0, x + y
+    while i < len(L) and j < len(R):
+        if L[i] <= R[j]: out.append(L[i]); i += 1  # <= keeps merge stable
+        else: out.append(R[j]); j += 1; inv += len(L) - i
+    return out + L[i:] + R[j:], inv
 
-    while i < len(left) and j < len(right):
-        if left[i] < right[j]:
-            result.append(left[i])
-            i += 1
-        else:
-            result.append(right[j])
-            j += 1
+def quick_sort(a, lo=0, hi=None):                  # in place, Lomuto partition, pivot = last element
+    if hi is None: hi = len(a) - 1
+    if lo < hi:
+        p, i = a[hi], lo
+        for j in range(lo, hi):
+            if a[j] <= p: a[i], a[j] = a[j], a[i]; i += 1
+        a[i], a[hi] = a[hi], a[i]                  # pivot lands in its final position i
+        quick_sort(a, lo, i - 1); quick_sort(a, i + 1, hi)
 
-    return result + left[i:] + right[j:]
+def counting_sort(a, k):                           # keys in 0..k-1, stable
+    count = [0] * k
+    for x in a: count[x] += 1
+    for i in range(1, k): count[i] += count[i - 1]
+    out = [0] * len(a)
+    for x in reversed(a):                          # backward scan = stable
+        count[x] -= 1; out[count[x]] = x
+    return out
 ```
 
-### Quick Sort
+### Quick sort facts
+- Partition is Θ(n). Balanced: T(n) = 2T(n/2) + n = Θ(n log n). Worst: T(n) = T(n−1) + n = Θ(n²).
+- Worst case occurs for **already sorted or reverse sorted input** with first/last pivot, and for all-equal keys with Lomuto.
+- Any **constant-ratio split** (even 1 : 9) is still Θ(n log n). Randomised pivot gives expected ≈ 1.39·n·log₂ n comparisons.
+- Hoare partition uses two indices moving inward (fewer swaps, pivot is **not** placed in its final slot).
+- Recurse on the smaller part first to keep stack depth O(log n).
 
-```python
-def quick_sort(nums):
-    if len(nums) <= 1:
-        return nums
-
-    pivot = nums[-1]
-
-    left = [x for x in nums[:-1] if x <= pivot]
-    right = [x for x in nums[:-1] if x > pivot]
-
-    return quick_sort(left) + [pivot] + quick_sort(right)
-```
+### Facts used in questions
+- **Inversion** = pair i < j with a[i] > a[j]. Maximum n(n−1)/2 (reverse sorted). Bubble and insertion sort perform exactly that many swaps/shifts. Count inversions with merge sort in O(n log n).
+- **Comparison-sort lower bound:** a decision tree has n! leaves, so height ≥ ⌈log₂ n!⌉ = Ω(n log n). Minimum comparisons: 3 elements → 3, 4 → 5, 5 → 7. Counting/radix escape this bound because they do not compare.
+- Merging sorted lists of sizes m and n: worst m + n − 1 comparisons, best min(m, n). Merge sort worst case ≈ n log₂ n − n + 1 for n = 2ᵏ.
+- Min **and** max together: ⌈3n/2⌉ − 2 comparisons (pairwise method). Second smallest: n + ⌈log₂ n⌉ − 2 (tournament).
+- Selection of the k-th smallest: quickselect expected O(n), worst O(n²). Median-of-medians O(n) worst.
+- Other D&C results: Strassen T(n) = 7T(n/2) + n² = Θ(n^2.81). Closest pair of points O(n log n). Fast exponentiation O(log n). Maximum subarray by D&C O(n log n) (Kadane is O(n)).
 
 ## Sorting + Custom Comparator
 
@@ -8842,33 +9319,61 @@ def simulate(operations):
     return state
 ```
 
-## Common Graph Representation
+## Graph Representation and Traversal Facts
 
-### Adjacency List
-
-```python
-def build_graph(n, edges):
-    graph = [[] for _ in range(n)]
-
-    for a, b in edges:
-        graph[a].append(b)
-        graph[b].append(a)
-
-    return graph
-```
-
-### Weighted Graph
+| | Adjacency matrix | Adjacency list |
+|---|---|---|
+| Space | Θ(V²) | Θ(V + E) |
+| Is edge (u, v) present? | O(1) | O(deg u) |
+| List neighbours of u | O(V) | O(deg u) |
+| BFS / DFS total | **O(V²)** | **O(V + E)** |
+| Best for | dense graphs, Floyd–Warshall | sparse graphs, Dijkstra, BFS/DFS |
 
 ```python
-def build_weighted_graph(n, edges):
-    graph = [[] for _ in range(n)]
-
-    for a, b, weight in edges:
-        graph[a].append((b, weight))
-        graph[b].append((a, weight))
-
-    return graph
+def build_graph(n, edges, directed=False, weighted=False):
+    g = [[] for _ in range(n)]
+    for e in edges:
+        a, b, *w = e
+        item = (b, w[0]) if weighted else b
+        g[a].append(item)
+        if not directed: g[b].append((a, w[0]) if weighted else a)
+    return g
 ```
+
+### Counting facts
+- Handshake lemma: Σ deg(v) = 2E (undirected). Directed: Σ in-degree = Σ out-degree = E.
+- Simple undirected graph: E ≤ V(V−1)/2. Simple directed: E ≤ V(V−1).
+- Tree: connected, acyclic, V − 1 edges. Forest with c components: V − c edges. Connected graph needs ≥ V − 1 edges.
+- (A^k)[i][j] of the adjacency matrix = number of walks of length k from i to j.
+- A **universal sink** in a directed graph can be found in O(V) from the matrix.
+
+### DFS timestamps and edge classification
+```python
+def dfs_classify(graph):                     # directed graph: dict node -> list of nodes
+    color, d, f, t, kinds = {}, {}, {}, [0], []
+    def visit(u):
+        color[u] = "grey"; t[0] += 1; d[u] = t[0]
+        for v in graph[u]:
+            if v not in color:       kinds.append((u, v, "tree")); visit(v)
+            elif color[v] == "grey": kinds.append((u, v, "back"))      # back edge ⇒ cycle
+            elif d[u] < d[v]:        kinds.append((u, v, "forward"))
+            else:                    kinds.append((u, v, "cross"))
+        color[u] = "black"; t[0] += 1; f[u] = t[0]
+    for u in graph:
+        if u not in color: visit(u)
+    return d, f, kinds
+```
+- **Directed graph has a cycle ⇔ DFS finds a back edge.** A DAG has no back edge, and decreasing finish time gives a topological order.
+- **Undirected graph:** DFS has only tree and back edges. A cycle exists iff a non-tree edge exists (a non-parent visited neighbour).
+- Parenthesis theorem: for u, v either [d,f] intervals are disjoint or one nests inside the other. v is a descendant of u iff d[u] < d[v] < f[v] < f[u].
+- BFS gives the **fewest-edges** path in an unweighted graph. A graph is **bipartite ⇔ no odd cycle** (check with BFS 2-colouring).
+- Connected components: O(V + E) with BFS/DFS or union-find.
+
+### Strongly connected components (Kosaraju, O(V + E))
+1. Run DFS on G and record vertices by finish time.
+2. Run DFS on the **transpose** graph Gᵀ in decreasing finish time. Each DFS tree is one SCC.
+
+Condensing each SCC to a node gives a DAG. Articulation points and bridges use DFS low-link values `low[u] = min(d[u], d[back-edge targets], low[children])`.
 
 ## Grid BFS / DFS
 
@@ -8904,57 +9409,58 @@ def grid_bfs(grid, start):
     return visited
 ```
 
-## Recursion (Divide and Conquer)
+## Recursion and Recurrence Relations
 
+A recursive function needs a **base case** and a call on a **smaller** input. The call stack holds one frame per active call, so **space = maximum depth × frame size**. Python's limit is ≈ 1000 frames (`sys.getrecursionlimit()`). **Tail recursion** can become a loop in C compilers (O(1) stack), but Python does not do this.
+
+### Tracing output (GATE style)
 ```python
-def merge_sort(arr):
-    if len(arr) <= 1:
-        return arr
+def f(n):
+    if n == 0: return
+    print(n, end=" "); f(n - 1); print(n, end=" ")
+f(3)       # 3 2 1 1 2 3   (prints before the call go down, prints after the call come back up)
 
-    mid = len(arr) // 2
-
-    left = merge_sort(arr[:mid])
-    right = merge_sort(arr[mid:])
-
-    result = []
-    i = j = 0
-
-    while i < len(left) and j < len(right):
-        if left[i] < right[j]:
-            result.append(left[i])
-            i += 1
-        else:
-            result.append(right[j])
-            j += 1
-
-    return result + left[i:] + right[j:]
+def fib(n): return n if n < 2 else fib(n-1) + fib(n-2)   # calls(n) = 2·F(n+1) − 1 (15 calls for n = 5)
 ```
+Tower of Hanoi: T(n) = 2T(n−1) + 1 → **2ⁿ − 1** moves. Recursive tree height: `1 + max(h(left), h(right))`. Sum of array: `a[0] + sum(a[1:])`.
 
-### Recursive Tree Pattern
+### Solving T(n)
+1. **Substitution:** guess, then prove by induction.
+2. **Recursion tree:** sum the cost per level. `T(n) = T(n/3) + T(2n/3) + n`: each level costs ≤ n, depth log₁.₅ n → Θ(n log n).
+3. **Master theorem** for T(n) = a·T(n/b) + Θ(nᵏ logᵖ n), a ≥ 1, b > 1:
 
-```python
-def solve_tree(root):
-    if not root:
-        return 0
+| Condition | Result |
+|---|---|
+| a > bᵏ | Θ(n^(log_b a)) |
+| a = bᵏ, p > −1 | Θ(nᵏ log^(p+1) n) |
+| a = bᵏ, p = −1 | Θ(nᵏ log log n) |
+| a = bᵏ, p < −1 | Θ(nᵏ) |
+| a < bᵏ, p ≥ 0 | Θ(nᵏ logᵖ n) |
+| a < bᵏ, p < 0 | Θ(nᵏ) |
 
-    left = solve_tree(root.left)
-    right = solve_tree(root.right)
+The theorem does not apply when a < 1, when f(n) is not polynomial (e.g. 2ⁿ), or for unequal splits (use a recursion tree or Akra–Bazzi).
 
-    return 1 + max(left, right)
-```
+### Standard recurrences
 
-### Recursive Array Pattern
-
-```python
-def solve(nums, index):
-    if index == len(nums):
-        return 0
-
-    current = nums[index]
-    remaining = solve(nums, index + 1)
-
-    return current + remaining
-```
+| Recurrence | Solution |
+|---|---|
+| T(n) = T(n−1) + 1 | Θ(n) |
+| T(n) = T(n−1) + n | Θ(n²) |
+| T(n) = T(n−1) + log n | Θ(n log n) |
+| T(n) = 2T(n−1) + 1 | Θ(2ⁿ) |
+| T(n) = T(n−1) + T(n−2) | Θ(φⁿ) |
+| T(n) = T(n/2) + 1 | Θ(log n) |
+| T(n) = T(n/2) + n | Θ(n) |
+| T(n) = 2T(n/2) + 1 | Θ(n) |
+| T(n) = 2T(n/2) + n | Θ(n log n) |
+| T(n) = 2T(n/2) + n log n | Θ(n log² n) |
+| T(n) = 2T(n/2) + n / log n | Θ(n log log n) |
+| T(n) = 3T(n/2) + n | Θ(n^1.585) |
+| T(n) = 4T(n/2) + n | Θ(n²) |
+| T(n) = 7T(n/2) + n² (Strassen) | Θ(n^2.81) |
+| T(n) = T(√n) + 1 | Θ(log log n) |
+| T(n) = 2T(√n) + log n | Θ(log n · log log n) |
+| T(n) = T(n/3) + T(2n/3) + n | Θ(n log n) |
 
 ---
 

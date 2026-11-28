@@ -343,21 +343,28 @@ int main(void) {
 
 > The shell runs a command by `fork()` then `exec()` in the child, and `wait()` in the parent (unless the command is followed by `&`).
 
-### Counting Processes Created by fork()
+### Counting Processes and Predicting Output with fork()
 
-If a program executes *n* `fork()` calls in sequence (no conditions), every existing process splits at each call:
+`fork()` returns **twice**: **0 in the child**, the child's PID (> 0) in the parent. After the call both processes continue from the same point, each with its **own copy** of all variables.
 
-```text
-Total processes = 2ⁿ        Child processes created = 2ⁿ − 1
-```
+| Code | Total processes | Children |
+|---|---|---|
+| n unconditional `fork()` calls in sequence, or `for (i = 0; i < n; i++) fork();` | 2ⁿ | 2ⁿ − 1 |
+| `if (fork() == 0) fork();` | 3 | 2 |
+| `fork() && fork()` (second fork runs only in the **parent**) | 3 | 2 |
+| `fork() \|\| fork()` (second fork runs only in the **child**) | 3 | 2 |
+| `fork() && fork() \|\| fork()` | 5 | 4 |
+| `for (i = 0; i < n; i++) if (fork() == 0) break;` (child leaves the loop) | n + 1 | n |
 
-```c
-fork();
-fork();
-printf("hello\n");   // 2 forks → 4 processes → "hello" printed 4 times
-```
+Output counting: `for (i = 0; i < n; i++) { fork(); printf("*"); }` prints 2 + 4 + … + 2ⁿ = **2^(n+1) − 2** stars.
 
-For conditional forks use the return value: in `if (fork() && fork())`, the first `fork()` returns non-zero only in the parent, so only the parent evaluates the second `fork()`; the first child skips it (short-circuit evaluation). Total processes = **3**.
+Variables: after `if (fork() == 0) x++; else wait(NULL); printf("%d", x);` the child prints x + 1 and the parent prints the original x.
+
+Other traps:
+- Anything after a successful `exec()` never runs. It runs only if `exec` fails.
+- `printf` text without `\n` that is still in the stdio buffer is **copied by fork()**, so both processes print it. Use `fflush`, or end with a newline on a terminal.
+- `wait()` blocks until **any** child ends. `waitpid(pid, ...)` waits for a specific one.
+- A child that calls `exit()` never executes the parent's following code.
 
 ### Zombie and Orphan Processes
 
@@ -633,7 +640,28 @@ Response times: P1=0, P2=3, P3=6, P4=9 → average 4.5  (best of all four algori
 | SRTF | **6.5** | **13** |
 | RR (q = 4) | 11.75 | 18.25 |
 
-**Pattern to solve scheduling questions:** (1) draw the Gantt chart carefully, advancing the clock and adding arrivals at each step; (2) compute CT from the chart; (3) get TAT = CT − AT and WT = TAT − BT; (4) remember idle CPU time if no process is ready; (5) for RR, state the tie rule (arrival vs preempted process first).
+**Pattern to solve scheduling questions:** (1) draw the Gantt chart and advance the clock, adding arrivals at every step; (2) get CT from the chart; (3) TAT = CT − AT and WT = TAT − BT; (4) allow **idle CPU** time if nothing is ready; (5) for RR state the tie rule (a newly arrived process enters the queue **before** the preempted one).
+
+### More scheduling numerics
+
+**Same arrival time:** FCFS WT of the i-th process = sum of the earlier bursts. SJF minimises average WT. Longest-Remaining-Time-First (LRTF) is the preemptive opposite of SRTF.
+
+**Preemptive priority** (smaller number = higher priority): P1 (AT 0, BT 5, pr 3), P2 (1, 3, pr 1), P3 (2, 2, pr 2).
+```text
+Gantt: | P1 0–1 | P2 1–4 | P3 4–6 | P1 6–10 |      TAT: 10, 3, 4      WT: 5, 0, 2  → average 2.33
+```
+
+**Round Robin counting:** slices = Σ⌈BTᵢ / q⌉ and context switches = slices − 1. For the worked example with q = 4 there are 2 + 1 + 3 + 2 = 8 slices and 7 context switches. With switch time s, the efficiency is q/(q + s) when every process uses its full quantum.
+
+**Processes with CPU and I/O bursts** (I/O on separate devices, FCFS): P1 = CPU 4, IO 3, CPU 2; P2 = CPU 3, IO 5, CPU 3, both arriving at 0.
+```text
+CPU: P1 0–4 | P2 4–7 | P1 7–9 | idle 9–12 | P2 12–15       CT: P1 = 9, P2 = 15
+CPU utilisation = 12 / 15 = 80 %
+```
+
+**CPU utilisation with n processes** that each spend a fraction **p of time waiting for I/O** (independent): **U = 1 − pⁿ**. Example: p = 0.8, n = 4 → 1 − 0.4096 = **59 %**. For ≥ 90 % you need 0.8ⁿ ≤ 0.1 → n ≥ 11.
+
+**HRRN:** ratio = (waiting + burst) / burst. A waiting long job's ratio keeps rising, so nothing starves.
 
 ## Comparison of Algorithms
 
@@ -757,21 +785,21 @@ The classic cooperation example: a **producer** puts items into a shared **bound
 
 ## Race Condition
 
-A **race condition** occurs when the result depends on the **order or timing** of concurrent accesses to shared data.
+A **race condition** occurs when the result depends on the order or timing of concurrent accesses to shared data. `counter++` is **not atomic**; it compiles to `LOAD R, counter; ADD R, 1; STORE counter, R`.
 
 ```c
-// Shared: int counter = 0;   Two threads each run counter++ 1,000,000 times
-// counter++ is NOT atomic. It compiles to three steps:
-//     LOAD  R, counter
-//     ADD   R, 1
-//     STORE counter, R
-//
-// Thread A: LOAD (0)                      → R_A = 0
-// Thread B:       LOAD (0), ADD, STORE    → counter = 1
-// Thread A:                  ADD, STORE   → counter = 1   (one increment lost)
+// Thread A: LOAD (0)                       → R_A = 0
+// Thread B:       LOAD, ADD, STORE         → counter = 1
+// Thread A:                  ADD, STORE    → counter = 1   (one increment lost)
 ```
 
-The final value can be anywhere between 1,000,000 and 2,000,000.
+### Interleaving analysis (GATE style)
+- Number of interleavings of two instruction sequences of m and n steps: **C(m + n, m)**.
+- `x = 0; P1: x = x + 1; P2: x = x + 2;` (each is load, add, store): possible final values are **1, 2, 3** (1 if P1 stores last after both loaded 0, 2 if P2 stores last, 3 if serialised).
+- Two processes, each doing `x = x + 1` **N times** on a shared x initially 0: maximum = **2N** (no interference). Minimum = **2** when N ≥ 2. For N = 1 each, the range is 1 to 2.
+  - Schedule for 2: P1 loads 0; P2 runs N − 1 iterations; P1 stores 1; P2 loads 1; P1 runs its remaining N − 1 iterations; P2 stores 2.
+- For three or more processes of N ≥ 2 increments each, the minimum is also 2 and the maximum is kN.
+- Atomicity fix: put the update in a critical section (mutex) or use an atomic instruction (`fetch_and_add`).
 
 ## The Critical Section Problem
 
@@ -796,33 +824,50 @@ A correct solution must satisfy **all three** requirements:
 
 (No assumptions may be made about relative speeds or number of CPUs.)
 
-## Software Solutions
+## Software Solutions to the Critical-Section Problem
 
-### Strict Alternation (fails)
-
+### Lock variable (fails)
 ```c
-// Shared: int turn = 0;
-// Process i:
-while (turn != i) ;           // busy wait
+while (lock == 1) ;      // test
+lock = 1;                // set  ← another process can run between the test and the set
 /* critical section */
-turn = 1 - i;
+lock = 0;
 ```
+Violates **mutual exclusion**: both may see `lock == 0` before either sets it.
 
-Guarantees mutual exclusion, but **violates progress**: if process 0 is slow in its remainder section, process 1 cannot enter even though the critical section is free.
-
-### Peterson's Solution (two processes, correct)
-
+### Strict alternation (fails progress)
 ```c
-// Shared: bool flag[2] = {false, false};  int turn;
-// Process i (j = 1 - i):
-flag[i] = true;               // I want to enter
-turn = j;                     // but let the other go first if it also wants to
-while (flag[j] && turn == j) ; // wait while the other wants in and it is its turn
-/* critical section */
-flag[i] = false;              // exit section
+while (turn != i) ;  /* critical section */  turn = 1 - i;
 ```
+Mutual exclusion yes. **Progress no**: process 1 cannot enter even though process 0 is in its remainder section and the critical section is free. Bounded waiting holds.
 
-It satisfies **mutual exclusion, progress and bounded waiting**. It uses **busy waiting**, works for exactly two processes, and on modern CPUs needs **memory barriers** because the hardware may reorder memory operations.
+### Flag only (fails: deadlock)
+```c
+flag[i] = true;  while (flag[j]) ;  /* critical section */  flag[i] = false;
+```
+Mutual exclusion yes, but if both set their flags, both spin forever, so **progress fails**.
+
+### Peterson's solution (two processes, correct)
+```c
+flag[i] = true;  turn = j;
+while (flag[j] && turn == j) ;
+/* critical section */
+flag[i] = false;
+```
+Mutual exclusion ✓, progress ✓, bounded waiting ✓. Uses busy waiting and needs memory barriers on modern CPUs. Swapping the first two lines (`turn = j` before `flag[i] = true`) breaks mutual exclusion.
+
+### Others
+- **Dekker's algorithm:** first correct 2-process software solution.
+- **Lamport's bakery (n processes):** each process takes a ticket `number[i] = max(number) + 1`, then waits until every process with a smaller `(number, id)` pair has finished. Satisfies all three conditions, first come first served.
+- **Test-and-Set / Swap / CAS spinlocks:** mutual exclusion ✓, progress ✓, **bounded waiting ✗** unless a waiting array is added.
+
+| Solution | Mutual exclusion | Progress | Bounded waiting |
+|---|---|---|---|
+| Lock variable | ✗ | – | – |
+| Strict alternation | ✓ | ✗ | ✓ |
+| Flag only | ✓ | ✗ | ✗ |
+| Peterson / Dekker / Bakery | ✓ | ✓ | ✓ |
+| Test-and-Set spinlock | ✓ | ✓ | ✗ |
 
 ## Hardware Support
 
@@ -873,20 +918,27 @@ Counting semaphore starts at n.   After k wait() calls and v signal() calls (no 
 Example: S = 3, then 5 waits and 1 signal  → value = 3 − 5 + 1 = −1 → 1 process is blocked.
 ```
 
-### Mutual Exclusion and Ordering with Semaphores
+### Semaphore Patterns and How to Solve Puzzle Questions
 
-```c
-semaphore mutex = 1;
-wait(mutex);   /* critical section */   signal(mutex);
-
-// Force "A runs before B":   semaphore s = 0;
-// Process 1:  A();  signal(s);
-// Process 2:  wait(s);  B();
+```text
+Mutual exclusion          S = 1          wait(S); critical section; signal(S)
+"A before B"              S = 0          P1: A; signal(S)            P2: wait(S); B
+Alternate printing ABAB   S1 = 1, S2 = 0 P1: wait(S1); print A; signal(S2)    P2: wait(S2); print B; signal(S1)
+Sequence A, B, C          S1 = 1, S2 = 0, S3 = 0   each process: wait(own); print; signal(next)   (ring)
+Pool of N identical items S = N          wait(S) ... use ... signal(S)
+Rendezvous of 2 processes a = 0, b = 0   P1: signal(a); wait(b)      P2: signal(b); wait(a)    (signal first)
 ```
 
-**Common mistakes:** swapping `wait` and `signal` (mutual exclusion lost); omitting a `signal` (deadlock); doing `wait(mutex)` twice (self-deadlock).
+**Solving "which statement is true" questions**
+1. Note the initial values.
+2. At most **k processes** can be inside a block guarded by a semaphore with initial value k.
+3. Look for deadlock: processes that take two semaphores in **opposite order** (`wait(X) wait(Y)` vs `wait(Y) wait(X)`) can deadlock. Taking them in the same order cannot.
+4. Producer–consumer: `mutex = 1`, `empty = N`, `full = 0`. Rule: `wait(empty/full)` **before** `wait(mutex)`.
+5. A signal on a **binary** semaphore already at 1 is lost (value stays 1), while a counting semaphore remembers it.
+6. Final value of S = initial − (#wait completed) + (#signal). A negative value means |S| processes are blocked.
+7. `wait` missing → mutual exclusion lost. `signal` missing → deadlock. `wait(mutex)` twice → self-deadlock.
 
-> A **mutex** has an *owner* (only the locker may unlock it) and is for mutual exclusion; a **semaphore** has no owner and can be used for signalling between different processes.
+A mutex has an owner (only the locker may unlock). A semaphore has none and can be signalled by a different process.
 
 ## Classic Synchronization Problems
 
@@ -1373,13 +1425,18 @@ Pages are brought into memory **only when they are referenced** (lazy loading). 
 ### Effective Access Time with Page Faults
 
 ```text
-EAT = (1 − p) × m  +  p × (page fault service time)           p = page fault rate
+EAT = (1 − p) × m  +  p × (page-fault service time)            p = page-fault rate
 ```
+**Example:** m = 200 ns, service time 8 ms = 8,000,000 ns. EAT ≈ 200 + 7,999,800·p. For ≤ 10 % slowdown (EAT ≤ 220 ns): p ≤ 20 / 7,999,800 ≈ **2.5 × 10⁻⁶** (one fault in ~400,000 accesses).
 
-**Example:** m = 200 ns, page fault service time = 8 ms = 8,000,000 ns.
-EAT = (1 − p) × 200 + p × 8,000,000 ≈ 200 + 7,999,800 × p. To limit the slowdown to **10%** (EAT ≤ 220 ns): p ≤ 20 / 7,999,800 ≈ **2.5 × 10⁻⁶**, about one fault in 400,000 accesses. Page faults must be extremely rare.
+**Dirty pages:** if the victim page is modified a fraction d of the time and writing it back doubles the service time S, then average service = (1 − d)·S + d·2S = **(1 + d)·S**. With S = 8 ms and d = 0.2 → 9.6 ms. For p = 10⁻⁶ and m = 200 ns: EAT = 0.999999 × 200 + 10⁻⁶ × 9,600,000 ≈ **209.6 ns**. The limit for ≤ 220 ns is p ≈ 2.08 × 10⁻⁶.
 
-If a page being evicted is **dirty**, it must be written back first, which can double the service time.
+**With a TLB and a k-level page table** (hit ratio h, TLB time t, memory time m):
+```text
+translation + access (no page fault):   h·(t + m)  +  (1 − h)·(t + (k + 1)·m)
+with page faults (unless stated otherwise):   EAT = (1 − p) × [ h·(t + m) + (1 − h)·(t + (k + 1)·m) ]  +  p × S
+```
+If the question counts the TLB lookup as overlapped with the memory access, or as free, use the statement given in the question. If it gives a "cache hit ratio", treat cache + memory the same way: `EAT = hit × cache_time + (1 − hit) × (cache_time + memory_time)` (hierarchical) or `hit × c + (1 − hit) × mem` (simultaneous). Use whichever the question states.
 
 ## Page Replacement Algorithms
 
@@ -1417,15 +1474,25 @@ Always: OPT ≤ LRU, and typically LRU ≤ FIFO (but FIFO is not guaranteed to b
 
 For FIFO, **adding more frames can increase the number of page faults**. Reference string `1 2 3 4 1 2 5 1 2 3 4 5`: FIFO has **9 faults with 3 frames** but **10 faults with 4 frames**. **Stack algorithms** such as **LRU and OPT** never suffer from it (the set of pages in memory with *n* frames is always a subset of the set with *n + 1* frames).
 
-### LRU Implementations
+### LRU Implementations and Approximations
 
 | Method | Idea |
 |---|---|
-| Counter | Each page-table entry stores the time of last use; evict the smallest |
-| Stack | Doubly-linked stack of page numbers; the referenced page moves to the top; evict from the bottom |
-| Approximations | Reference bit, additional-reference-bits (shift register), second chance/clock |
+| Counter | each page-table entry stores the time of last use; evict the smallest |
+| Stack | doubly linked stack of pages; the referenced page moves to the top; evict from the bottom |
+| Reference bit / additional-reference-bits | approximation using hardware bits |
+| **Second chance (clock)** | pages in a circular list with a "hand". On a fault: if the page under the hand has bit 1, clear it and advance. If bit 0, replace it. On a **hit** just set the bit to 1 (the hand does not move). If all bits are 1, it degenerates to FIFO. |
 
-**Pattern to solve page-replacement questions:** write the frames after every reference, mark hits and faults, and count faults. For OPT look **forward** in the string; for LRU look **backward**; for FIFO use arrival order only (a hit does **not** change the order).
+### Counting rules and patterns
+- Minimum faults for a reference string = number of **distinct pages** (compulsory misses). Maximum = length of the string.
+- A stack algorithm (LRU, OPT) never gets more faults with more frames. FIFO may (Belady).
+- **Cold sequential scan** of an array of S elements with page size P: ⌈S / P⌉ faults.
+- **Matrix traversal** (Silberschatz): `int A[128][128]`, page = 128 ints, so one **row per page**, row-major, with fewer than 128 frames for A.
+  - `for j: for i: A[i][j] = 0` touches a different page on every access → **128 × 128 = 16,384** faults.
+  - `for i: for j: A[i][j] = 0` stays on one page for 128 accesses → **128** faults.
+- **Working set** WS(t, Δ) = pages referenced in the last Δ references. Σ|WSᵢ| > frames means thrashing.
+
+**Pattern to solve page-replacement questions:** write the frames after every reference and mark hits/faults. For OPT look **forward**. For LRU look **backward**. For FIFO use arrival order only (a hit does **not** change the order). Count the faults.
 
 ## Allocation of Frames
 
@@ -1604,24 +1671,25 @@ inode:  12 direct pointers  ──► 12 data blocks
         1 double indirect   ──► block of pointers ──► blocks of pointers ──► data blocks
         1 triple indirect   ──► three levels of pointer blocks ──► data blocks
 ```
-
-**Maximum file size** with block size B and pointer size P (pointers per block `n = B / P`):
-
+With block size B and pointer size P, n = B/P pointers per block:
 ```text
-Max size = (12 + n + n² + n³) × B
+Max file size = (12 + n + n² + n³) × B          Max with only a single index block = n × B
+Linked allocation: usable data per block = B − pointer size
 ```
+**Example:** B = 4 KB, P = 4 B → n = 1024: direct 48 KB, single indirect 4 MB, double indirect 4 GB, triple indirect 4 TB, total ≈ 4 TB + 4 GB + 4 MB + 48 KB.
 
-**Example:** B = 4 KB, P = 4 bytes → n = 1024.
+**Disk accesses to read byte at offset X** (inode already in memory, no cache): data block index b = ⌊X/B⌋.
 
-| Part | Size |
+| b | Accesses |
 |---|---|
-| 12 direct | 12 × 4 KB = 48 KB |
-| Single indirect | 1024 × 4 KB = 4 MB |
-| Double indirect | 1024² × 4 KB = 4 GB |
-| Triple indirect | 1024³ × 4 KB = 4 TB |
-| **Total** | ≈ 4 TB + 4 GB + 4 MB + 48 KB |
+| < 12 (direct) | 1 |
+| < 12 + n (single indirect) | 2 |
+| < 12 + n + n² (double indirect) | 3 |
+| otherwise (triple indirect) | 4 |
 
-Small files need **no extra disk reads for pointers**; the number of disk accesses to reach a byte grows with the file's offset (direct: 1 data block; single indirect: 2; double: 3; triple: 4, ignoring caching).
+Contiguous allocation: 1 access. Linked allocation: b + 1 (follow b pointers). FAT: table is cached, so 1 data access (plus the table read if not cached).
+
+**Blocks used by a 10 MB file** (B = 4 KB, n = 1024): data blocks = 2560. Direct covers 12. Single indirect covers 1024. The remaining 1524 need the double-indirect tree: 1 top block + ⌈1524/1024⌉ = 2 second-level blocks. Overhead = 1 (single) + 1 + 2 = **4 pointer blocks**, so 2564 blocks in total.
 
 ### Comparison of Allocation Methods
 
@@ -1744,18 +1812,27 @@ Hardware
 | **Asynchronous I/O** | The call returns at once, and the completion is signalled later (`io_uring`, overlapped I/O) |
 | Device types | **Block devices** (disks: fixed-size blocks, random access) and **character devices** (keyboards: byte streams) |
 
-## Disk Structure and Access Time
+## Disk Structure, Capacity and Access Time
 
-A hard disk has **platters** divided into **tracks**, tracks into **sectors**; the same track on all platters forms a **cylinder**.
+A disk has **platters**, each with 2 **surfaces**, each surface split into concentric **tracks**, each track into **sectors**. The same track number on all surfaces forms a **cylinder**.
 
 ```text
+Capacity = surfaces × tracks per surface × sectors per track × bytes per sector      (surfaces = 2 × platters)
+Track capacity = sectors per track × sector size
+Rotation time = 60 / RPM                       Average rotational latency = ½ × (60 / RPM)
+Data transfer rate = track capacity × (RPM / 60)       Transfer time for k sectors = (k / sectors per track) × rotation time
 Disk access time = seek time + rotational latency + transfer time
-Average rotational latency = ½ × (60 / RPM) seconds
-Transfer time = data size / transfer rate
+Block number (CHS → linear)  = (cylinder × surfaces + head) × sectors per track + sector        (sector counted from 0)
 ```
 
-**Example:** 7200 RPM, average seek 8 ms, transfer rate 100 MB/s, reading 4 KB:
-rotational latency = ½ × 8.33 ms = 4.17 ms; transfer = 4 KB / 100 MB/s = 0.04 ms; total ≈ 8 + 4.17 + 0.04 ≈ **12.2 ms**. Seek and rotation dominate, so the OS tries to **reduce head movement**.
+**Example:** 4 platters (8 surfaces), 1024 tracks/surface, 256 sectors/track, 512 B sectors, 7200 RPM.
+- Capacity = 8 × 1024 × 256 × 512 = 2³⁰ B = **1 GiB**.
+- Track = 256 × 512 = 128 KB. Rotation = 8.33 ms. Average rotational latency = 4.17 ms. Transfer rate = 128 KB × 120 rev/s ≈ **15 MB/s**.
+- One sector's transfer time = 8.33 / 256 ≈ 0.033 ms.
+
+**Example (access time):** 7200 RPM, average seek 8 ms, 100 MB/s, read 4 KB: latency 4.17 ms; transfer 0.04 ms; total ≈ 8 + 4.17 + 0.04 ≈ **12.2 ms**. Seek and rotation dominate, so the OS tries to reduce head movement.
+
+Reading k consecutive sectors costs one seek + one latency + k sector transfers. Reading k random sectors costs k × (seek + latency + transfer).
 
 ## Disk Scheduling Algorithms
 

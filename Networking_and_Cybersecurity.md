@@ -172,8 +172,12 @@ Nodal delay = processing + queuing + transmission + propagation.
 
 - **Throughput of a path = the minimum link rate (the bottleneck)**. Transfer time of a file of F bits = F / throughput.
 - **Goodput** is the useful application data rate, excluding headers and retransmissions.
-- **Bandwidth-delay product (BDP)** = bandwidth x delay, the number of bits that fit in the link pipe. With one-way delay it gives bits in the forward pipe. With RTT it gives the data that must be in flight to keep the link fully busy.
+- **Bandwidth-delay product (BDP)** = bandwidth x delay, the number of bits that fit in the link pipe. With RTT it gives the data that must be in flight to keep the link busy.
 - **Utilisation** = useful transmission time / total time.
+- **Nyquist (noiseless channel):** maximum bit rate = **2 x B x log2(L)** bps, with B = bandwidth in Hz and L = number of signal levels. Bit rate = baud rate x log2(L). Example: a 4 kHz channel with 8 levels gives 2 x 4000 x 3 = 24 kbps.
+- **Shannon (noisy channel):** maximum bit rate = **B x log2(1 + SNR)** bps. SNR is a power ratio, and **SNR(dB) = 10 x log10(SNR)**. Example: 3 kHz and 30 dB gives SNR = 1000, so C = 3000 x log2(1001) ≈ 29.9 kbps.
+- The actual limit is the **smaller** of the Nyquist and Shannon values. To reach the Shannon limit with Nyquist signalling, the needed levels are L = sqrt(1 + SNR).
+- Doubling the bandwidth doubles Nyquist capacity but does not double Shannon capacity (SNR changes too). Each additional bit per symbol doubles the required number of levels.
 
 #### Notation Used in Exam Problems
 
@@ -520,9 +524,17 @@ Broadcast = 192.168.1.63
 | Network bits | `CIDR prefix` |
 | Total IP addresses | `2^(host bits)` |
 | Usable IPv4 hosts | `2^(host bits) - 2` |
-| Subnet increment | `256 - subnet mask value` |
+| Subnet increment (block size) | `256 - subnet mask value in the interesting octet` |
 | Number of subnets | `2^(borrowed bits)` |
 | Borrowed bits | `New prefix - Original prefix` |
+| Prefix needed for at least H hosts | host bits h = `ceil(log2(H + 2))`, prefix = `32 - h` |
+| Borrowed bits for at least S subnets | `ceil(log2(S))` |
+| Same subnet? | `(IP1 AND mask) == (IP2 AND mask)` |
+| Directed broadcast of a subnet | `network address OR (NOT mask)` |
+
+**Classful subnetting (old convention):** the all-zeros and all-ones subnets were excluded, so subnets = **2^n − 2**. With CIDR (and in modern questions) all 2^n are usable. Use 2^n unless the question says "classful" or "all-zeros/all-ones subnet not allowed".
+
+**Example:** Class B network 172.16.0.0 must be split into at least 100 subnets. Borrowed bits = ceil(log2 100) = 7, so the new prefix is /23, the mask is 255.255.254.0, and each subnet has 2^9 − 2 = **510** hosts. A /16 holds 2^(20−16) = 16 subnets of /20. Hosts in 10.0.0.0/22 = 2^10 − 2 = 1022.
 
 #### Number of Subnets Example
 
@@ -1222,7 +1234,13 @@ Congestion control protects the **network** (routers' queues) from too much tota
 - **On 3 duplicate ACKs:** **Tahoe** treats it like a timeout (ssthresh = cwnd / 2, cwnd = 1 MSS). **Reno** does fast retransmit then **fast recovery**: ssthresh = cwnd / 2, cwnd = ssthresh (+ 3 MSS for the three dup ACKs), grows by 1 per extra dup ACK, and on the new ACK sets cwnd = ssthresh and continues in congestion avoidance (linear).
 - This pattern is **AIMD** (additive increase, multiplicative decrease). It gives a **sawtooth**: if cwnd peaks at W, it falls to W/2 and climbs by 1 MSS per RTT, so the **average window is 3W/4** and the loss period is W/2 RTTs. Average throughput is about (3/4) x W x MSS / RTT.
 
-**Worked trace (GATE convention).** Initial ssthresh = 8 MSS, cwnd = 1 MSS. Values per RTT: 1, 2, 4, **8** (reaches ssthresh), then 9, 10, 11, 12. A timeout occurs at cwnd = 12, so ssthresh = 12 / 2 = **6**, and cwnd = 1. Next: 1, 2, 4, **6** (slow-start doubling from 4 is capped at ssthresh), 7, 8, and so on. If a Reno 3-dup-ACK happened at cwnd = 12 instead, the next cwnd would be 6, then 7, 8, 9.
+**Worked trace (GATE convention).** Initial ssthresh = 8 MSS, cwnd = 1 MSS. Values per RTT: 1, 2, 4, **8** (reaches ssthresh), then 9, 10, 11, 12. A timeout occurs at cwnd = 12, so ssthresh = 12 / 2 = **6** and cwnd = 1. Next: 1, 2, 4, **6** (slow-start doubling from 4 is capped at ssthresh), 7, 8, and so on. If a Reno 3-dup-ACK happened at cwnd = 12 instead, the next cwnd would be 6, then 7, 8, 9.
+
+**Counting RTTs in slow start.** RTT k sends 2^(k-1) segments, so after k RTTs a total of 2^k − 1 segments have been sent. To send N segments you need **k = ceil(log2(N + 1))** RTTs. For N = 100: after 6 RTTs 63 segments, after 7 RTTs 127, so **7 RTTs** (plus 1 RTT for the handshake if the question includes it).
+
+**Receiver window cap.** The sender's window is **min(cwnd, rwnd)**. If rwnd = 8 MSS and ssthresh = 32, cwnd grows 1, 2, 4, 8 and then stays at 8. Throughput is then rwnd / RTT, no matter how large cwnd would be.
+
+**Throughput under loss.** With loss probability p the long-run TCP throughput is approximately **1.22 x MSS / (RTT x sqrt(p))** (Mathis formula). In the AIMD sawtooth, with peak W the average window is 3W/4.
 
 | Variant | Note |
 | --- | --- |
@@ -1463,7 +1481,11 @@ The receiver needs to know where frames start and end.
 - **Internet checksum** (IP header, TCP, UDP, ICMP): add the data as 16-bit words using one's complement arithmetic (carry out of the top is added back at the bottom), then complement the sum. The receiver adds everything including the checksum and the result must be all 1s. *8-bit example:* 10110011 (179) + 01100101 (101) = 280, wrap the carry to get 00011001 (25), complement gives 11100110 (230). Receiver: 179 + 101 + 230 = 510, wrap the carry to get 11111111, so no error.
 - **CRC:** choose a generator G of r + 1 bits (degree r). Append **r zeros** to the data, divide by G using **modulo-2 (XOR) division**, and the r-bit remainder is the CRC, transmitted after the data. The receiver divides the whole frame by G and a **zero remainder** means no detected error. *Example:* data 1101011111, G = 10011 (r = 4): dividend 11010111110000, remainder 0010, frame 11010111110010. Another: data 1001 with G = 1011 gives remainder 110 and frame 1001110.
 - CRC guarantees: detects **all single-bit errors** if G has at least two terms and a non-zero constant term; detects **all burst errors of length <= r** (a burst of length r + 1 escapes with probability 1/2^(r-1), longer bursts with 1/2^r); detects **all odd numbers of errors** if G is divisible by (x + 1), meaning an even number of 1s in G. Ethernet uses **CRC-32** (4-byte FCS).
-- **Hamming code:** for m data bits the number of parity bits r satisfies **2^r >= m + r + 1**, with parity bits at positions 1, 2, 4, 8, and so on. **Hamming distance** d between codewords is the number of differing bit positions. A code with minimum distance d **detects up to d - 1 errors** and **corrects up to floor((d - 1) / 2) errors**. Standard Hamming codes have d = 3.
+- **Hamming code:** for m data bits the number of parity bits r satisfies **2^r >= m + r + 1** (m = 4 → r = 3, m = 8 → r = 4, m = 11 → r = 4). Parity bits sit at positions 1, 2, 4, 8, ... and parity bit 2^i checks every position whose binary form has that bit set (p1: 1,3,5,7 / p2: 2,3,6,7 / p4: 4,5,6,7). **Hamming distance** d between codewords is the number of differing bit positions. A code with minimum distance d **detects up to d − 1 errors** and **corrects up to floor((d − 1) / 2)**. Standard Hamming codes have d = 3 (one-bit correction, two-bit detection with an extra overall parity bit).
+
+  *Encode data 1011 (even parity).* Positions p1 p2 d3 p4 d5 d6 d7 = _ _ 1 _ 0 1 1. p1 covers 3,5,7 = 1 + 0 + 1 → 0. p2 covers 3,6,7 = 1 + 1 + 1 → 1. p4 covers 5,6,7 = 0 + 1 + 1 → 0. Codeword = **0110011**.
+
+  *Decode with an error.* Received 0110111 (position 5 flipped). Check p1 (1,3,5,7): 0 + 1 + 1 + 1 = odd → c1 = 1. Check p2 (2,3,6,7): 1 + 1 + 1 + 1 = even → c2 = 0. Check p4 (4,5,6,7): 0 + 1 + 1 + 1 = odd → c4 = 1. Syndrome c4c2c1 = 101 = **5**, so flip position 5. A syndrome of 0 means no error.
 
 #### Flow Control and ARQ Protocols
 
@@ -1478,7 +1500,16 @@ Notation: Tt = frame transmission time, Tp = propagation time, **a = Tp / Tt**. 
 - **Throughput = efficiency x bandwidth.** **Window for 100% utilisation:** N = 1 + 2a, rounded up.
 - **GBN:** cumulative ACKs. On a loss or timeout the sender resends that frame and **all frames after it**. The receiver discards out-of-order frames, so it needs no buffer.
 - **SR:** the receiver buffers out-of-order frames and acknowledges each frame individually. Only the lost frame is resent.
-- With frame error probability p, stop-and-wait efficiency is roughly (1 - p) / (1 + 2a). **Piggybacking:** the ACK rides inside the next data frame going the other way.
+- **With frame error probability p** (a = Tp / Tt, window N):
+
+  | Protocol | Efficiency | Expected transmissions per frame |
+  | --- | --- | --- |
+  | Stop-and-wait | (1 - p) / (1 + 2a) | 1 / (1 - p) |
+  | Selective Repeat | N(1 - p) / (1 + 2a), capped at (1 - p) | 1 / (1 - p) |
+  | Go-Back-N, N < 1 + 2a | N(1 - p) / ((1 + 2a)(1 - p + Np)) | (1 - p + Np) / (1 - p) |
+  | Go-Back-N, N >= 1 + 2a | (1 - p) / (1 + 2ap) | (1 + 2ap) / (1 - p) |
+
+  In GBN each error wastes about N frames (or 1 + 2a, whichever window actually fills the pipe), because the sender goes back and resends everything after the lost frame. *Example:* p = 0.1, a = 3: stop-and-wait = 0.9 / 7 = 12.9%. GBN with N = 7 = 1 + 2a gives 0.9 / (1 + 0.6) = 56.25%. SR with N = 7 gives 0.9 = 90%. **Piggybacking:** the ACK rides inside the next data frame going the other way.
 
 **Worked example.** Frames are 1000 B, link is 1 Mbps, one-way propagation 25 ms. Tt = 8 ms, a = 3.125. Stop-and-wait efficiency = 1 / 7.25 = about 13.8%, throughput about 138 Kbps. Window for 100% = 1 + 2a = 7.25, so 8 frames. GBN needs 9 sequence numbers (**4 bits**). SR needs 16 (**4 bits**). Another: 2 Mbps, 1000-bit frames, one-way delay 10 ms gives a = 20, efficiency 1/41 = 2.4%, window 41, GBN needs 6 bits and SR needs 7 bits.
 
