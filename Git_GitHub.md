@@ -32,6 +32,78 @@ Git is the version control tool itself — it runs locally on your machine and m
 
 A repository is a folder that Git is tracking — it contains your project files plus a hidden `.git` directory holding the entire history, branches, commits, and configuration. A repo can be local (on your machine) or remote (hosted on GitHub/GitLab/etc.).
 
+### Git Directory (.git Folder)
+
+The `.git` directory is the actual repository: **all history, branches, tags, configuration and staging data live inside it**. Everything else in the project folder is just the **working directory** (a checkout of one commit). Deleting `.git` keeps your files but destroys the history, and the folder stops being a repository.
+
+```text
+.git/
+├── HEAD              # current branch or commit ("ref: refs/heads/main")
+├── config            # repository-level settings (remotes, branch tracking, user)
+├── description       # used only by GitWeb
+├── index             # the staging area (binary file)
+├── COMMIT_EDITMSG    # last commit message being edited
+├── FETCH_HEAD        # result of the last git fetch
+├── ORIG_HEAD         # previous HEAD before risky operations (reset, merge, rebase)
+├── packed-refs       # compact list of refs packed by git gc
+├── hooks/            # sample and active hook scripts (pre-commit, pre-push ...)
+├── info/exclude      # local, untracked ignore rules (like .gitignore, not shared)
+├── logs/             # reflog: history of where HEAD and branches pointed
+├── objects/          # the object database (commits, trees, blobs, tags)
+│   ├── ab/cdef...    # loose objects, named by SHA-1 (first 2 characters = folder)
+│   ├── pack/         # packfiles (*.pack) and indexes (*.idx), compressed storage
+│   └── info/
+└── refs/
+    ├── heads/        # local branches (one file per branch containing a commit hash)
+    ├── tags/         # tags
+    └── remotes/      # remote-tracking branches (origin/main)
+```
+
+| Item | Purpose |
+| --- | --- |
+| `HEAD` | Points to the current branch (`ref: refs/heads/main`). In a **detached HEAD** state it contains a raw commit hash |
+| `config` | Repo-specific settings. `git config --local` edits this file |
+| `index` | Staging area. `git add` writes into it |
+| `objects/` | Content-addressed storage. Every object is stored under its SHA hash |
+| `refs/` | Human-readable names (branches and tags) that map to commit hashes |
+| `logs/` | Source of `git reflog`, which can recover "lost" commits |
+| `hooks/` | Scripts that run on events such as commit or push (not copied by clone) |
+| `info/exclude` | Per-clone ignore patterns |
+
+#### Object Types
+
+| Object | Stores |
+| --- | --- |
+| Blob | File contents (no filename) |
+| Tree | A directory: names, modes, and pointers to blobs and subtrees |
+| Commit | Pointer to a tree, parent commit(s), author, timestamp, message |
+| Tag (annotated) | Pointer to a commit with a tagger and message |
+
+```bash
+ls -F .git                          # look inside
+cat .git/HEAD                       # ref: refs/heads/main
+cat .git/refs/heads/main            # commit hash of main
+git cat-file -t HEAD                # object type (commit)
+git cat-file -p HEAD                # print the commit (tree, parent, author, message)
+git cat-file -p HEAD^{tree}         # print the root tree
+git ls-tree HEAD                    # list files in the commit
+git hash-object file.txt            # compute the SHA a file would get
+git count-objects -vH               # loose vs packed object counts and size
+git gc                              # pack loose objects, prune
+git fsck                            # check repository integrity
+git rev-parse --git-dir             # location of the .git directory
+git rev-parse --show-toplevel       # root of the working tree
+```
+
+#### Related Notes
+
+- **Bare repository** (`git init --bare`, used on servers such as GitHub) has **no working directory**: the contents of `.git` sit directly in the repo folder.
+- In a **git worktree** or **submodule**, `.git` is a small **file** (`gitdir: ../.git/worktrees/x`) pointing at the real directory.
+- The `GIT_DIR` environment variable can point Git at a different directory.
+- Do not edit `.git` by hand. Use Git commands, because hand edits can corrupt the repo.
+- **`.git` vs `.gitignore` vs `.github`:** `.git/` is the repository database. `.gitignore` (in the working tree) lists files Git should not track. `.github/` is a GitHub-only folder in the working tree holding workflows (`.github/workflows`), issue templates, and `CODEOWNERS`.
+- Backing up `.git` backs up the full history.
+
 **What are the three main areas in Git's workflow?**
 
 1. **Working Directory** — the actual files you're editing on disk.

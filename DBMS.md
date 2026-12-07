@@ -1133,6 +1133,8 @@ COMMIT;
 
 **Pattern to solve TCL questions:** These pair naturally with ACID scenario questions (see Question 4 below). If a scenario says *"undo part of a transaction but keep the rest"*, that's `SAVEPOINT` + partial `ROLLBACK`.
 
+> **Session/utility statements** such as `USE`, `SET`, `SHOW`, and `EXPLAIN` do not belong to DDL, DML, DCL, or TCL. See **USE Statement (Selecting the Active Database)** under Writing SQL Code.
+
 ## Joins
 
 ### Inner Join
@@ -4364,6 +4366,54 @@ WHERE salary > 40000;
 - Table and column names may be case-sensitive depending on the database and operating system.
 - String literals use single quotes (`'Kolkata'`), not double quotes.
 - One statement ends at a semicolon, so a missing `;` is a common cause of "nothing happens" in a shell.
+
+## USE Statement (Selecting the Active Database)
+
+`USE` sets the **default (current) database** for the session. After it, unqualified table names such as `customers` are resolved inside that database. It is a **session/utility statement**, not DDL, DML, DCL or TCL.
+
+```sql
+SHOW DATABASES;                -- list databases
+CREATE DATABASE shop;          -- USE does not create anything
+USE shop;                      -- switch the session to shop
+SELECT DATABASE();             -- shop  (confirm the current database)
+SELECT * FROM customers;       -- resolves to shop.customers
+SELECT * FROM hr.employees;    -- a qualified name works in any database without USE
+```
+
+### What USE Does and Does Not Do
+
+- Changes the default database **for this connection only**. Other sessions are not affected.
+- Fails if the database does not exist or you lack privileges on it.
+- Does **not** create a database, grant privileges, or begin a transaction.
+- Stays in effect until another `USE`, a reconnect, or the session ends. A connection pool may hand your app a connection that is on a different database, so prefer qualified names in application code.
+- In MySQL/MariaDB the client shortcut is `\u shop`, and you can also start with `mysql -D shop` or `mysql shop`.
+
+### USE Across Database Systems
+
+| System | How to select the working database or schema |
+| --- | --- |
+| MySQL / MariaDB | `USE db_name;` (database and schema mean the same thing) |
+| SQL Server (T-SQL) | `USE db_name;` then check with `SELECT DB_NAME();`. Schemas such as `dbo` are separate |
+| PostgreSQL | No `USE`. Connect with `\c dbname` in `psql` or `-d dbname`, then use `SET search_path TO myschema;` for the schema |
+| Oracle | No `USE`. A schema is a user: `ALTER SESSION SET CURRENT_SCHEMA = hr;` |
+| SQLite | No `USE`. Open the file, or `ATTACH DATABASE 'other.db' AS other;` |
+| Snowflake | `USE DATABASE x; USE SCHEMA y; USE WAREHOUSE w; USE ROLE r;` |
+| Hive / Spark / Databricks | `USE db_name;` |
+| MongoDB shell | `use shop` (a shell helper, not SQL; the database is created lazily) |
+
+### Practical Habits
+
+```sql
+-- Scripts: start with USE so they never run in the wrong database
+USE shop;
+SELECT COUNT(*) FROM orders;
+
+-- Safer: qualify names, especially for DELETE / UPDATE
+DELETE FROM shop.orders WHERE order_date < '2020-01-01';
+```
+
+- Run `SELECT DATABASE();` (MySQL) or `SELECT DB_NAME();` (SQL Server) before any destructive statement to confirm you are in the intended database.
+- Dropping the database you are currently using leaves the session with no default database.
 
 ## Formatting Conventions
 

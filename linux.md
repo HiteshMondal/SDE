@@ -12,6 +12,9 @@ A comprehensive guide to Linux commands and shell scripting: concepts, commands,
 - SSH
 - Searching & Text Processing
 - Networking
+- Samba (SMB/CIFS File Sharing)
+- Kerberos Authentication
+- OpenLDAP and Directory Services
 - Archives & Compression
 - Package Management
 - Disks, Filesystems & Storage
@@ -49,6 +52,8 @@ A comprehensive guide to Linux commands and shell scripting: concepts, commands,
 - **Linux** = just the kernel (created by Linus Torvalds in 1991)
 - A **distribution (distro)** = kernel + GNU tools + package manager + desktop, e.g., Ubuntu, Fedora, Debian
 - "Linux OS" is really **GNU/Linux** — the GNU userland tools (bash, coreutils, etc.) run on top of the Linux kernel
+| Gentoo | Gentoo, Funtoo, Calculate Linux, Pentoo, Redcore | source `ebuild` / `emerge` (Portage) | Source-based, tuned builds, advanced users |
+| Arch | Arch, Manjaro, EndeavourOS | `.pkg.tar.zst` / `pacman`, AUR (`makepkg`) | Rolling release, build-from-recipe (AUR) |
 
 ### Open Source & Licensing
 
@@ -110,10 +115,89 @@ POSIX (Portable Operating System Interface) is a set of IEEE standards specifyin
 
 See the systemd Deep Dive section for details on the modern init system.
 
-### Display Server / Desktop Environment (GUI)
+### Display Server, Desktop Environment and Window Manager (GUI)
 
-- **X11 vs Wayland** — the underlying display server protocols
-- **Desktop environment** (GNOME, KDE, XFCE) vs **window manager** — different layers of the GUI stack
+A Linux graphical session is a stack of separate, replaceable layers. Each layer can be swapped without changing the others, which is why so many combinations exist.
+
+```text
+Applications (GTK / Qt apps, browsers, terminals)
+        |
+Desktop Environment (panel, file manager, settings, notifications, session manager)
+        |
+Window Manager (title bars, moving / resizing / stacking windows)
+        |
+Display Server (X11) or Compositor (Wayland)   <- draws pixels, routes keyboard/mouse
+        |
+Kernel: DRM/KMS (graphics), evdev (input)
+        |
+Hardware (GPU, monitor, keyboard, mouse)
+```
+
+#### Layer Definitions
+
+| Layer | Role | Examples |
+| --- | --- | --- |
+| Display server | Owns the screen and input devices, lets apps draw into windows | Xorg (X11), XWayland (X11 apps on Wayland) |
+| Compositor | Combines window images into the final frame (shadows, transparency, animations) | Mutter, KWin, Picom (for X11) |
+| Window manager (WM) | Decides how windows look and behave: borders, placement, focus, workspaces | Openbox, i3, dwm, Xfwm4, Mutter, KWin |
+| Desktop environment (DE) | A full bundle: WM + panel + file manager + settings + login integration + default apps | GNOME, KDE Plasma, Xfce, Cinnamon, MATE, LXQt |
+| Display manager | Graphical login screen that starts the session | GDM, SDDM, LightDM |
+| Toolkit | Library apps use to draw buttons and menus | GTK, Qt |
+
+> **Desktop environment vs window manager:** a window manager only manages windows. A desktop environment includes a window manager plus everything else you expect from a "desktop" (taskbar, wallpaper, settings app, file manager, volume and network applets). You can run a WM alone (a minimal system) or a DE that contains its own WM.
+
+#### Window Manager Types
+
+| Type | Behavior | Examples |
+| --- | --- | --- |
+| Stacking (floating) | Windows overlap like papers on a desk | Openbox, Fluxbox, Xfwm4 |
+| Tiling | Windows never overlap, the screen is split automatically; keyboard driven | i3, dwm, bspwm, Sway, Hyprland |
+| Compositing | Draws windows through a compositor for effects | Mutter, KWin, Picom + any WM |
+| Dynamic | Switches between tiling and floating | awesome, xmonad |
+
+#### Common Desktop Environments
+
+| DE | Window manager / compositor | Toolkit | Character |
+| --- | --- | --- | --- |
+| GNOME | Mutter | GTK | Modern, workflow-focused, Ubuntu default |
+| KDE Plasma | KWin | Qt | Highly customizable, feature-rich |
+| Xfce | Xfwm4 | GTK | Lightweight, traditional |
+| Cinnamon | Muffin | GTK | Traditional layout, Linux Mint |
+| MATE | Marco | GTK | GNOME 2 continuation |
+| LXQt | Openbox or any | Qt | Very light, old hardware |
+
+#### X11 vs Wayland
+
+| Item | X11 (Xorg) | Wayland |
+| --- | --- | --- |
+| Age | 1984 protocol, X.Org server | Modern replacement protocol |
+| Architecture | Separate X server + WM + compositor | The compositor is the display server (and usually the WM) |
+| Security | Any app can read other windows and keystrokes | Apps are isolated from each other |
+| Remote display | Built in (`ssh -X`, network transparency) | Not built in (use RDP, VNC, PipeWire-based tools) |
+| Screen tearing / HiDPI | Needs workarounds | Better handled |
+| Legacy apps | Native | Run through XWayland |
+
+#### Identify What Your Session Uses
+
+```bash
+echo $XDG_SESSION_TYPE          # x11 or wayland
+echo $XDG_CURRENT_DESKTOP       # GNOME, KDE, XFCE ...
+echo $DESKTOP_SESSION
+loginctl show-session $(loginctl | awk '/'$USER'/ {print $1; exit}') -p Type
+ps -e | grep -E 'Xorg|Xwayland|gnome-shell|plasmashell|kwin|xfce4-session|i3|sway'
+wmctrl -m                       # name of the running window manager (X11)
+xrandr                          # screens and resolutions (X11)
+systemctl status gdm            # display manager (gdm, sddm, lightdm)
+systemctl get-default           # graphical.target or multi-user.target
+```
+
+#### Servers, Remote Access and Switching
+
+- Servers normally run **headless** (no DE) with `multi-user.target`. A DE costs hundreds of MB of RAM and adds attack surface.
+- Start a minimal X session manually with `startx`, which reads `~/.xinitrc`.
+- Change the display manager (Debian/Ubuntu): `sudo dpkg-reconfigure gdm3`. Pick the session type from the gear icon on the login screen.
+- Remote GUI options: `ssh -X user@host` (X11 forwarding), VNC, xrdp, X2Go (see the thin client section in the Windows guide for the comparison).
+- Install a second DE: `sudo apt install kde-plasma-desktop` or `sudo dnf groupinstall "Xfce Desktop"`. Installing several is possible, but they share config files and can conflict.
 
 ### Linux Distribution Families
 
@@ -146,6 +230,88 @@ See the systemd Deep Dive section for details on the modern init system.
 #### Release Models
 
 > **LTS** (Ubuntu LTS every 2 years, 5 years of standard support) for servers; **rolling** (Arch) for desktops; **stream/point** releases (RHEL-family) for enterprise. Pick the distro your cloud provider's images and your team's runbooks already support.
+
+#### Source-Based Distributions and the Portage Package Manager
+
+A **source-based distribution** downloads source code and compiles it on your own machine. Compiler flags, CPU features, and optional features are chosen by you, and the package manager tracks and removes what it built. The main example is **Gentoo Linux**, whose package manager is **Portage** (the command is `emerge`).
+
+| Distribution | Build-from-source mechanism |
+| --- | --- |
+| **Gentoo** | **Portage** with `ebuild` recipes and USE flags (the reference answer) |
+| Funtoo, Calculate Linux, Pentoo, Redcore | Gentoo-derived, use Portage |
+| Chromium OS / ChromeOS | Built with a Portage-based SDK |
+| Sabayon | Gentoo-based, discontinued |
+| Arch Linux | `makepkg` + `PKGBUILD` (ABS, AUR) builds packages from source, but the base system is binary |
+| Slackware | `SlackBuilds` scripts, base system is binary |
+| Linux From Scratch (LFS) | Manual build of everything, learning project |
+| Source Mage | `sorcery` compiles all spells from source |
+| CRUX | `ports` system, BSD-style |
+| Void Linux | `xbps-src` for custom builds |
+| NixOS | Nix builds from source with binary cache |
+
+> Portage was modeled on the BSD **ports** tree. **Gentoo Prefix** runs Portage inside a directory on other operating systems (macOS, other Linux).
+
+##### How Portage Works
+
+| Concept | Meaning |
+| --- | --- |
+| Ebuild | Recipe file (`name-version.ebuild`) listing source URL, dependencies, and build phases (`src_prepare`, `src_configure`, `src_compile`, `src_install`) |
+| Repository (ebuild tree) | Collection of ebuilds, default `/var/db/repos/gentoo`, synced from Gentoo mirrors |
+| USE flags | Switches that enable or disable optional features at compile time (`gtk`, `ssl`, `-systemd`) |
+| Keywords | Stability level per architecture: `amd64` = stable, `~amd64` = testing |
+| Slots | Several versions of one package installed side by side |
+| World file | `/var/lib/portage/world`, the packages you explicitly asked for |
+| Profile | Preset of USE flags and defaults (`eselect profile list`) |
+| Overlay | Third-party repository (`eselect repository enable <name>`) |
+| Stage3 tarball | Minimal base system extracted during installation |
+
+##### Portage Configuration Files
+
+| File or directory | Purpose |
+| --- | --- |
+| `/etc/portage/make.conf` | Global settings: `COMMON_FLAGS`, `MAKEOPTS="-j8"`, `USE`, `VIDEO_CARDS`, `ACCEPT_LICENSE` |
+| `/etc/portage/package.use/` | Per-package USE flags |
+| `/etc/portage/package.accept_keywords/` | Allow testing (`~amd64`) versions of specific packages |
+| `/etc/portage/package.mask/` and `package.unmask/` | Block or allow specific versions |
+| `/etc/portage/package.license/` | Accept a license for one package |
+| `/var/cache/distfiles/` | Downloaded source tarballs |
+| `/var/db/pkg/` | Database of installed packages |
+
+##### Everyday Portage Commands
+
+```bash
+sudo emerge --sync                              # update the ebuild tree (or: emerge-webrsync)
+sudo emerge --ask --verbose app-editors/vim     # install (--ask shows plan first, -av short form)
+sudo emerge -pv app-editors/vim                 # pretend: show what would be built and which USE flags
+sudo emerge --ask --verbose --update --deep --newuse @world    # update the whole system (-avuDN @world)
+sudo emerge --ask --depclean                    # remove packages no longer needed
+sudo emerge --ask --unmerge app-editors/vim     # uninstall (-C)
+sudo emerge --search firefox                    # search (or use eix)
+sudo revdep-rebuild                             # rebuild packages broken by library updates
+sudo dispatch-conf                              # merge updated config files safely (or etc-update)
+equery uses app-editors/vim                     # show a package's USE flags (gentoolkit)
+equery files vim                                # files installed by a package
+eselect profile list                            # choose a system profile
+```
+
+| Task | Debian/Ubuntu | RHEL/Fedora | Gentoo (Portage) |
+| --- | --- | --- | --- |
+| Refresh package data | `apt update` | `dnf makecache` | `emerge --sync` |
+| Install | `apt install x` | `dnf install x` | `emerge --ask x` |
+| Update everything | `apt upgrade` | `dnf upgrade` | `emerge -avuDN @world` |
+| Remove | `apt remove x` | `dnf remove x` | `emerge --ask --unmerge x` |
+| Remove unused deps | `apt autoremove` | `dnf autoremove` | `emerge --ask --depclean` |
+| Search | `apt search x` | `dnf search x` | `emerge -s x` / `eix x` |
+
+##### Trade-Offs
+
+- **Advantages:** features chosen per package (smaller attack surface, no unwanted dependencies), CPU-tuned builds, strong control, deep learning value.
+- **Disadvantages:** long compile times for large packages (Firefox, LLVM, Chromium), more maintenance, build failures after updates.
+- **Mitigations:** `-bin` packages (such as `firefox-bin`), Gentoo's official binary package host (`emerge --getbinpkg`), `ccache`, `distcc`, `MAKEOPTS` set to your core count.
+- **Init system:** Gentoo uses OpenRC by default, with systemd available as an option.
+- **Installation:** done by hand through the Gentoo Handbook (partitioning, stage3, chroot, kernel).
+
+See also **Installing .tar.gz Archives → Source Code Tarball** under Package Management for the manual `./configure && make && make install` workflow that Portage automates and tracks.
 
 ## Shell & Terminal Basics
 
@@ -1520,15 +1686,116 @@ Defaults logfile="/var/log/sudo.log"
 
 ### PAM — Pluggable Authentication Modules (What Sits Behind login, sudo, sshd)
 
-- Configs live in `/etc/pam.d/` (one file per service: `sshd`, `sudo`, `login`).
-- Common modules: `pam_unix` (passwords), `pam_faillock` (lockout after failures), `pam_pwquality` (password strength), `pam_limits` (applies `limits.conf`), `pam_google_authenticator` (TOTP MFA).
+**PAM** is a library (`libpam`) plus loadable modules that let programs delegate authentication to a **configurable stack** instead of hard-coding password checks. "PAM-aware" programs include `login`, `sshd`, `sudo`, `su`, `passwd`, `gdm`, `cron`, and `vsftpd`. You change login policy (lockouts, MFA, password rules, LDAP/AD) by editing config files, without recompiling anything.
 
-```bash
-faillock --user bob            # show failed attempts
-faillock --user bob --reset    # unlock the account
+#### Four Management Groups
+
+| Type | Question it answers | Example |
+| --- | --- | --- |
+| `auth` | Who are you? Verify identity | Check password, TOTP code, Kerberos ticket |
+| `account` | Are you allowed in right now? | Account expired, locked, time/host restrictions |
+| `password` | How is the credential changed? | Enforce password strength on `passwd` |
+| `session` | What happens at login and logout? | Set limits, create home directory, register the session |
+
+#### Control Flags
+
+| Flag | Behavior |
+| --- | --- |
+| `required` | Must succeed. On failure the stack continues but the final result is failure (hides which module failed) |
+| `requisite` | Must succeed. On failure the stack **stops immediately** |
+| `sufficient` | If it succeeds (and no earlier `required` failed), the stack **stops with success** |
+| `optional` | Result only matters if it is the only module |
+| `include` / `substack` | Pull in another file's rules |
+| `[success=1 default=ignore]` | Advanced form: skip the next N rules on a given result |
+
+#### Anatomy of a PAM File (illustrative)
+
+```text
+# /etc/pam.d/sshd      type     control     module            arguments
+auth       required    pam_env.so
+auth       sufficient  pam_unix.so   try_first_pass
+auth       required    pam_deny.so
+account    required    pam_unix.so
+password   requisite   pam_pwquality.so  retry=3 minlen=12
+session    required    pam_limits.so
+session    optional    pam_systemd.so
 ```
 
-> Edit PAM carefully and keep a root shell open: a bad PAM change can lock you out of every login path.
+Rules are evaluated **top to bottom within each type**. Order matters, and a final `pam_deny.so` makes the stack deny by default.
+
+#### Common Modules
+
+| Module | Purpose |
+| --- | --- |
+| `pam_unix` | Traditional passwords (`/etc/shadow`) |
+| `pam_deny` / `pam_permit` | Always fail / always succeed |
+| `pam_faillock` | Lock the account after repeated failures (replaces `pam_tally2`) |
+| `pam_pwquality` | Password strength rules (`/etc/security/pwquality.conf`) |
+| `pam_limits` | Applies `/etc/security/limits.conf` (ulimits) |
+| `pam_env` | Sets environment variables |
+| `pam_access` | Allow/deny by user, group, origin (`/etc/security/access.conf`) |
+| `pam_time` | Time-of-day login rules |
+| `pam_nologin` | Blocks non-root logins when `/etc/nologin` exists |
+| `pam_wheel` | Restricts `su` to members of `wheel` |
+| `pam_mkhomedir` / `pam_oddjob_mkhomedir` | Creates a home directory at first login |
+| `pam_systemd` | Registers the session with systemd-logind |
+| `pam_sss` | SSSD: LDAP, AD, Kerberos logins |
+| `pam_krb5` | Kerberos authentication |
+| `pam_winbind` | Samba/AD logins through winbind |
+| `pam_google_authenticator` | TOTP-based MFA |
+| `pam_succeed_if` / `pam_exec` | Conditional checks / run a script |
+
+#### Files and Tools
+
+| Path or tool | Purpose |
+| --- | --- |
+| `/etc/pam.d/<service>` | One file per service (`sshd`, `sudo`, `login`) |
+| `common-auth`, `common-account`, `common-password`, `common-session` | Shared stacks on Debian/Ubuntu (managed with `pam-auth-update`) |
+| `system-auth`, `password-auth` | Shared stacks on RHEL family (managed with `authselect`) |
+| `/etc/security/` | `limits.conf`, `access.conf`, `time.conf`, `pwquality.conf`, `faillock.conf` |
+| `/lib/security/`, `/usr/lib64/security/` | Where the module `.so` files live |
+| `/var/log/auth.log` (Debian), `/var/log/secure` (RHEL) | PAM and login messages |
+
+```bash
+ldd $(which sudo) | grep pam            # is this program PAM-aware?
+sudo pam-auth-update                    # Debian: enable/disable profiles
+sudo authselect current                 # RHEL: current profile
+sudo authselect select sssd with-mkhomedir --force
+faillock --user bob                     # show failed attempts
+faillock --user bob --reset             # unlock
+```
+
+#### Practical Examples
+
+```text
+# Restrict "su" to the wheel group           (/etc/pam.d/su)
+auth  required  pam_wheel.so  use_uid
+
+# Create home directories automatically      (/etc/pam.d/common-session)
+session  required  pam_mkhomedir.so  skel=/etc/skel umask=0077
+
+# TOTP for SSH (also needs sshd_config: UsePAM yes, KbdInteractiveAuthentication yes,
+#               AuthenticationMethods publickey,keyboard-interactive)
+auth  required  pam_google_authenticator.so
+```
+
+#### PAM versus NSS
+
+| | NSS (`/etc/nsswitch.conf`) | PAM |
+| --- | --- | --- |
+| Answers | **Who exists?** Look up users, groups, hosts | **May this user log in, and how are they verified?** |
+| Examples | `getent passwd`, `id` | Password prompt, MFA, lockout, session setup |
+
+Both are needed for centralized logins (`passwd: files sss` in NSS, plus `pam_sss` in PAM).
+
+#### Safety and Troubleshooting
+
+- **Keep a root shell open** and test changes from a second terminal. A bad PAM edit can lock everyone out, including `sudo` and SSH.
+- `Module is unknown` means a wrong module name or missing package.
+- SSH only uses PAM when `UsePAM yes` is set.
+- Check `journalctl _COMM=sshd` and `/var/log/auth.log` for the failing module.
+- On a rescue boot, fix the file in `/etc/pam.d/` and reboot.
+- Windows equivalent: see **Windows Authentication Architecture** in the Windows guide.
 
 ## SSH
 
@@ -2498,6 +2765,114 @@ nmcli con mod eth0 ipv4.method manual ipv4.addresses 192.168.1.50/24 ipv4.gatewa
 nmcli con up eth0
 ```
 
+### ipadmin: IP Address Administration Tools
+
+There is no standard command named `ipadmin`. The tools people usually mean are listed below.
+
+| Task | Linux (`ip`, iproute2) | Solaris / illumos (`ipadm`) | Windows |
+| --- | --- | --- | --- |
+| Show addresses | `ip addr show` | `ipadm show-addr` | `ipconfig /all`, `Get-NetIPAddress` |
+| Show interfaces | `ip link show` | `ipadm show-if` | `Get-NetAdapter` |
+| Add a static address | `ip addr add 192.168.1.50/24 dev eth0` | `ipadm create-addr -T static -a 192.168.1.50/24 net0/v4` | `New-NetIPAddress` |
+| Remove an address | `ip addr del 192.168.1.50/24 dev eth0` | `ipadm delete-addr net0/v4` | `Remove-NetIPAddress` |
+| Bring an interface up/down | `ip link set eth0 up` / `down` | `ipadm enable-if` / `disable-if` | `Enable-NetAdapter` |
+| Tune a property | `sysctl net.ipv4.ip_forward=1` | `ipadm set-prop -p forwarding=on ipv4` | registry / `netsh` |
+
+- **FreeIPA** has an `ipa` CLI for central identity administration (`ipa user-add`, `ipa group-add`, `ipa-client-install`). It is covered in the OpenLDAP and Directory Services section.
+- **IP address management (IPAM)** of whole networks (tracking subnets, DHCP, DNS) uses tools such as Windows Server IPAM, phpIPAM, or NetBox.
+
+### DHCP on Linux (Client and Server)
+
+**DHCP** (Dynamic Host Configuration Protocol) hands out IP address, subnet mask, gateway, DNS servers and lease time. It uses UDP 67 (server) and UDP 68 (client). The exchange is **DORA**: Discover, Offer, Request, Acknowledge.
+
+#### Lease Lifecycle
+
+| Timer | When | Action |
+| --- | --- | --- |
+| T1 | 50% of lease | Client unicasts a renew request to its server |
+| T2 | 87.5% of lease | Client broadcasts a rebind request to any server |
+| Expiry | 100% | Client must stop using the address and restart DORA |
+
+#### Linux as a DHCP Client
+
+| Component | Notes |
+| --- | --- |
+| NetworkManager | Built-in client, default on desktops and RHEL (`nmcli`) |
+| systemd-networkd | Built-in client (`networkctl`), used with netplan |
+| `dhcpcd` | Standalone client |
+| `dhclient` (ISC) | Legacy client, end of life but still shipped by some distros |
+| `udhcpc` | BusyBox client used on Alpine and containers |
+
+```bash
+# netplan: dhcp4: true
+sudo dhclient -r eth0 && sudo dhclient eth0     # release then renew (dhclient)
+sudo nmcli device reapply eth0                  # renew with NetworkManager
+sudo networkctl renew eth0                      # renew with systemd-networkd
+ip -br addr show eth0                           # confirm the address
+journalctl -u systemd-networkd | grep -i dhcp
+sudo tcpdump -i eth0 -nn port 67 or port 68     # watch DORA on the wire
+```
+
+Lease files: `/var/lib/dhcp/dhclient.leases`, `/var/lib/NetworkManager/*.lease`, `/run/systemd/netif/leases/`.
+
+> A `169.254.x.x` address (APIPA/link-local) means no DHCP server answered. Check the cable, VLAN, DHCP server, and relay.
+
+#### Linux as a DHCP Server
+
+| Server | Notes |
+| --- | --- |
+| `dnsmasq` | Lightweight DHCP + DNS, common in labs, libvirt, Pi-hole |
+| ISC Kea | Modern ISC server, replaces the ISC DHCP server |
+| ISC DHCP (`dhcpd`) | Long-standing server, end of life since 2022 |
+
+```text
+# /etc/dhcp/dhcpd.conf  (ISC DHCP)
+default-lease-time 600;
+max-lease-time 7200;
+authoritative;
+subnet 192.168.1.0 netmask 255.255.255.0 {
+  range 192.168.1.100 192.168.1.199;
+  option routers 192.168.1.1;
+  option domain-name-servers 1.1.1.1, 8.8.8.8;
+  option domain-name "lab.local";
+}
+host printer {
+  hardware ethernet aa:bb:cc:dd:ee:ff;
+  fixed-address 192.168.1.30;        # reservation
+}
+```
+
+```text
+# /etc/dnsmasq.d/lan.conf  (dnsmasq)
+interface=eth1
+dhcp-range=192.168.1.100,192.168.1.199,255.255.255.0,12h
+dhcp-option=option:router,192.168.1.1
+dhcp-option=option:dns-server,192.168.1.1
+dhcp-host=aa:bb:cc:dd:ee:ff,printer,192.168.1.30
+```
+
+Leases are in `/var/lib/dhcp/dhcpd.leases` or `/var/lib/misc/dnsmasq.leases`. Open UDP 67 on the server firewall.
+
+#### Common DHCP Options
+
+| Option | Meaning |
+| --- | --- |
+| 1 | Subnet mask |
+| 3 | Router (default gateway) |
+| 6 | DNS servers |
+| 15 | Domain name |
+| 42 | NTP servers |
+| 51 | Lease time |
+| 66 / 67 | TFTP server name / boot file name (PXE network boot, see TFTP in the networking guide) |
+| 119 | DNS search list |
+| 121 | Classless static routes |
+
+#### Relay, Security and Troubleshooting
+
+- **DHCP relay** (`dhcrelay`, or `ip helper-address` on routers) forwards broadcasts to a server on another subnet.
+- **Rogue DHCP server** is a classic cause of "some PCs get a wrong gateway". Defend with **DHCP snooping** on switches. Detect with `sudo nmap --script broadcast-dhcp-discover`.
+- Only one authoritative server should serve a subnet, unless a failover pair is configured.
+
 ### DNS: What Your Apps See vs What dig Sees
 
 ```bash
@@ -2675,6 +3050,491 @@ sudo httpd -t && sudo systemctl reload httpd
 ```
 
 > `httpd.conf` is a configuration file, not a command. Make a backup before editing, test the configuration, and only reload the service after the test succeeds. HTTPS additionally requires TLS configuration and a certificate.
+
+## Samba (SMB/CIFS File Sharing)
+
+**Samba** is the open-source implementation of the **SMB/CIFS** protocol on Linux and Unix. It lets Linux share files and printers with Windows (`\\server\share`), act as a Windows file server, join an Active Directory domain as a member, or even act as an AD domain controller. Windows uses the same protocol natively (see **LAN and Workgroup Networking** in the Windows guide).
+
+### Samba Components
+
+| Component | Role | Ports | Service name (Debian / RHEL) |
+| --- | --- | --- | --- |
+| `smbd` | File and print sharing, authentication, authorization | TCP 445 (and 139) | `smbd` / `smb` |
+| `nmbd` | NetBIOS name service and browsing | UDP 137, 138 | `nmbd` / `nmb` |
+| `winbindd` | Maps AD users and groups to Unix UIDs/GIDs | uses AD ports | `winbind` / `winbind` |
+| `samba` (AD DC mode) | Single daemon that replaces the three above for a domain controller | AD ports | `samba-ad-dc` / `samba` |
+
+Client and admin tools: `smbclient`, `smbstatus`, `smbpasswd`, `pdbedit`, `testparm`, `net`, `wbinfo`, `nmblookup`, `smbtree`, `mount.cifs` (package `cifs-utils`).
+
+### smbd Daemon
+
+`smbd` is the main Samba daemon. It listens on TCP 445 (SMB directly over TCP) and TCP 139 (SMB over NetBIOS), handles authentication and checks share permissions. It **forks one process per client connection**, so `ps aux | grep smbd` shows several processes.
+
+```bash
+sudo systemctl enable --now smbd nmbd          # Debian / Ubuntu
+sudo systemctl enable --now smb nmb            # RHEL family
+sudo smbstatus                                 # connected users, locked files, shares in use
+sudo smbcontrol all reload-config              # reload smb.conf without disconnecting users
+sudo journalctl -u smbd -f ; sudo tail -f /var/log/samba/log.smbd
+```
+
+### Installation and Basic Share
+
+```bash
+sudo apt install samba smbclient cifs-utils            # Debian / Ubuntu
+sudo dnf install samba samba-client cifs-utils         # RHEL family
+```
+
+```ini
+# /etc/samba/smb.conf
+[global]
+   workgroup = WORKGROUP
+   server string = File Server
+   security = user
+   server role = standalone server
+   server min protocol = SMB2
+   map to guest = never
+   log file = /var/log/samba/log.%m
+   max log size = 1000
+
+[projects]
+   path = /srv/samba/projects
+   browseable = yes
+   read only = no
+   valid users = @devs
+   force group = devs
+   create mask = 0660
+   directory mask = 2770
+```
+
+```bash
+sudo mkdir -p /srv/samba/projects
+sudo groupadd devs && sudo chgrp devs /srv/samba/projects && sudo chmod 2770 /srv/samba/projects
+sudo useradd -M -s /usr/sbin/nologin alice && sudo usermod -aG devs alice   # Linux account must exist
+sudo smbpasswd -a alice                  # create the SAMBA password (separate database)
+sudo pdbedit -L                          # list Samba users
+testparm                                 # validate smb.conf (always run before reload)
+sudo smbcontrol all reload-config
+```
+
+- Samba keeps its **own password database** (tdbsam by default). A Linux password is not automatically a Samba password.
+- Effective access is the **intersection** of share-level settings (`valid users`, `read only`) and Linux file permissions. This mirrors Windows share permissions combined with NTFS.
+- Server roles: **standalone server**, **domain member** (`security = ads`, see Winbind below), **AD domain controller** (`samba-tool domain provision`).
+
+### Firewall and SELinux
+
+```bash
+sudo ufw allow samba                                      # Ubuntu
+sudo firewall-cmd --permanent --add-service=samba && sudo firewall-cmd --reload   # RHEL
+sudo semanage fcontext -a -t samba_share_t "/srv/samba(/.*)?" && sudo restorecon -Rv /srv/samba
+sudo setsebool -P samba_enable_home_dirs on               # allow [homes] shares
+```
+
+### Accessing Shares
+
+```bash
+smbclient -L //server -U alice               # list shares
+smbclient //server/projects -U alice         # FTP-like prompt: ls, get, put, cd
+sudo mount -t cifs //server/projects /mnt/projects -o credentials=/root/.smbcred,uid=1000,gid=1000,vers=3.0
+# /etc/fstab
+//server/projects  /mnt/projects  cifs  credentials=/root/.smbcred,uid=1000,gid=1000,_netdev,nofail  0  0
+# /root/.smbcred (chmod 600):  username=alice  /  password=...  /  domain=WORKGROUP
+```
+
+From Windows: `\\server\projects` or `net use Z: \\server\projects /user:alice`.
+
+### SMB Protocol Versions
+
+| Version | Notes |
+| --- | --- |
+| SMB1 / CIFS | Insecure (EternalBlue/WannaCry), disabled by default in current Samba and Windows. Keep it off |
+| SMB 2.x | Faster, fewer round trips |
+| SMB 3.x | Encryption (`smb encrypt = required`), signing, multichannel, transparent failover |
+
+### NetBIOS
+
+**NetBIOS** (Network Basic Input/Output System) is an old API and set of services for naming and session handling on LANs. Over TCP/IP it is called **NetBT** (RFC 1001/1002).
+
+| Service | Port | Purpose |
+| --- | --- | --- |
+| Name service | UDP 137 | Register and resolve NetBIOS names (broadcast or WINS) |
+| Datagram service | UDP 138 | Connectionless messages, browsing announcements |
+| Session service | TCP 139 | Connection-oriented transport for SMB |
+
+- NetBIOS names are **16 characters**: 15 for the name plus a suffix byte for the service (`<00>` workstation, `<20>` file server, `<1B>` domain master browser).
+- Resolution order on Windows for short names: DNS cache and `hosts`, then DNS, then LLMNR / NetBIOS (broadcast or WINS).
+- Modern SMB uses TCP 445 directly and **does not need NetBIOS**. In AD domains, DNS replaces NetBIOS and `nmbd` is not required.
+- **Security:** NetBIOS leaks host and domain names, and NBT-NS and LLMNR poisoning (for example the Responder tool) steals credentials. Disable NetBIOS over TCP/IP and LLMNR where not needed.
+
+```bash
+nmblookup -A 192.168.1.20        # NetBIOS name table of a host
+nmblookup SERVER                 # resolve a NetBIOS name
+sudo apt install nbtscan && nbtscan 192.168.1.0/24    # sweep a subnet
+```
+
+```ini
+# smb.conf: stop advertising / listening for NetBIOS
+disable netbios = yes
+smb ports = 445
+```
+
+### Winbind
+
+**Winbind** (`winbindd`) lets a Linux machine use **Active Directory** accounts. It maps Windows SIDs to Unix UIDs/GIDs and plugs into **NSS** (`getent`, `id`) and **PAM** (login, ssh). It is required when Samba is a **domain member file server**.
+
+```ini
+# smb.conf: domain member
+[global]
+   workgroup = CORP
+   realm = CORP.EXAMPLE.COM
+   security = ads
+   idmap config * : backend = tdb
+   idmap config * : range = 3000-7999
+   idmap config CORP : backend = rid
+   idmap config CORP : range = 10000-999999
+   winbind use default domain = yes
+   winbind enum users = no
+   winbind enum groups = no
+   template shell = /bin/bash
+   template homedir = /home/%U
+```
+
+```text
+# /etc/nsswitch.conf
+passwd:  files winbind
+group:   files winbind
+```
+
+```bash
+sudo apt install winbind libnss-winbind libpam-winbind krb5-user     # Debian / Ubuntu
+sudo dnf install samba-winbind samba-winbind-clients krb5-workstation   # RHEL
+sudo net ads join -U Administrator          # join the domain
+sudo net ads testjoin                       # verify the machine account
+sudo systemctl restart smbd winbind
+wbinfo -t                                   # trust secret OK?
+wbinfo -u ; wbinfo -g                       # list domain users / groups
+wbinfo -a 'jsmith%Password'                 # test authentication
+getent passwd jsmith ; id jsmith            # NSS resolution
+```
+
+| idmap backend | Behavior |
+| --- | --- |
+| `tdb` | Allocates IDs locally. Different on every server (default `*` domain) |
+| `rid` | Calculates IDs from the SID, **identical on every server** with the same range |
+| `ad` | Reads `uidNumber` / `gidNumber` from AD (RFC 2307 attributes) |
+| `autorid` | Auto-assigns ranges per domain |
+
+> Joining needs working **DNS** pointing at a domain controller, a clock within 5 minutes of the DC (Kerberos), and a valid `/etc/krb5.conf`. On RHEL/Fedora family servers that are *not* file servers, **SSSD + realmd** (`realm join`) is usually simpler.
+
+### Samba Troubleshooting
+
+| Symptom | Likely cause and fix |
+| --- | --- |
+| `NT_STATUS_LOGON_FAILURE` | Wrong password or user not added with `smbpasswd -a` |
+| `NT_STATUS_ACCESS_DENIED` | `valid users`, Linux file permissions, or SELinux label (`ls -Z`, `ausearch -m avc`) |
+| `NT_STATUS_BAD_NETWORK_NAME` | Share name does not exist (`testparm -s`) |
+| `NT_STATUS_CONNECTION_REFUSED` / timeout | `smbd` not running or firewall blocking TCP 445 |
+| `protocol negotiation failed` | Version mismatch. Set `client min protocol` / `server min protocol` (do not re-enable SMB1 casually) |
+| Share not visible in Windows Network | Browsing needs `nmbd`/NetBIOS or WSDD. Connect directly with `\\server\share` |
+| Changes ignored | Run `testparm`, then `smbcontrol all reload-config` |
+
+## Kerberos Authentication
+
+**Kerberos** is a network authentication protocol that uses **tickets** issued by a trusted third party, so passwords are never sent across the network and a user signs in **once** (single sign-on). It was developed at MIT. **Active Directory** uses Kerberos v5, and on Linux the common implementations are **MIT Kerberos** and **Heimdal**.
+
+### Key Terms
+
+| Term | Meaning |
+| --- | --- |
+| Realm | Administrative domain, written UPPERCASE (`EXAMPLE.COM`). In AD it matches the DNS domain |
+| Principal | Identity in the realm: `alice@EXAMPLE.COM` (user), `host/web1.example.com@EXAMPLE.COM` (service) |
+| KDC | Key Distribution Center: runs the **AS** and **TGS** on a server |
+| AS | Authentication Service: checks the user, issues a TGT |
+| TGS | Ticket Granting Service: issues service tickets |
+| TGT | Ticket Granting Ticket: proof you authenticated, valid for hours (encrypted with the `krbtgt` key) |
+| Service ticket | Ticket for one specific service |
+| Keytab | File holding a service's keys (acts like a password for services). Protect it |
+| Credential cache | Where tickets are stored for the logged-in user (file, KEYRING, or KCM) |
+| SPN | Service Principal Name, the identity of a service (`HTTP/web1.example.com`) |
+
+### Authentication Flow
+
+```text
+Client                         KDC (AS + TGS)                    Service
+  |--- AS-REQ (user) ----------------->|                            |
+  |<-- AS-REP (TGT + session key) -----|     password-derived key   |
+  |--- TGS-REQ (TGT + service name) -->|                            |
+  |<-- TGS-REP (service ticket) -------|                            |
+  |--- AP-REQ (service ticket + authenticator) -------------------->|
+  |<-- AP-REP (optional, mutual authentication) -------------------|
+```
+
+- The TGT is **encrypted so the user cannot read it**, and the session key is protected with a key derived from the user's password.
+- The **authenticator** (timestamp) prevents replay. That is why **clocks must be within 5 minutes**.
+- Ports: **88** TCP/UDP (KDC), **464** (password change, `kpasswd`), **749** (`kadmin`). Clients find KDCs through DNS SRV records (`_kerberos._udp`).
+
+### Client Configuration
+
+```ini
+# /etc/krb5.conf
+[libdefaults]
+    default_realm = EXAMPLE.COM
+    dns_lookup_kdc = true
+    dns_lookup_realm = false
+    rdns = false
+    forwardable = true
+    ticket_lifetime = 24h
+    renew_lifetime = 7d
+
+[realms]
+    EXAMPLE.COM = {
+        kdc = kdc1.example.com
+        admin_server = kdc1.example.com
+    }
+
+[domain_realm]
+    .example.com = EXAMPLE.COM
+    example.com  = EXAMPLE.COM
+```
+
+### User Commands
+
+```bash
+kinit alice                        # get a TGT (prompts for the password)
+klist                              # list tickets in the credential cache
+klist -e                           # show encryption types
+kinit -R                           # renew a renewable ticket
+kdestroy                           # delete tickets (log out of Kerberos)
+kpasswd                            # change password
+kvno host/web1.example.com         # request a service ticket and show its key version
+klist -k /etc/krb5.keytab          # list the principals in a keytab
+kinit -kt /etc/krb5.keytab host/web1.example.com@EXAMPLE.COM    # service login with keytab
+KRB5_TRACE=/dev/stderr kinit alice # verbose trace for troubleshooting
+```
+
+### Running an MIT KDC (Overview)
+
+```bash
+sudo apt install krb5-kdc krb5-admin-server krb5-user       # Debian / Ubuntu
+sudo dnf install krb5-server krb5-workstation               # RHEL family
+sudo krb5_newrealm                                          # Debian: create the realm database
+sudo kdb5_util create -s -r EXAMPLE.COM                     # RHEL family
+sudo kadmin.local -q "addprinc admin/admin"
+sudo kadmin.local -q "addprinc -randkey host/web1.example.com"
+sudo kadmin.local -q "ktadd -k /etc/krb5.keytab host/web1.example.com"
+sudo kadmin.local -q "listprincs"
+sudo systemctl enable --now krb5-kdc krb5-admin-server      # krb5kdc / kadmin on RHEL
+```
+
+The `kadm5.acl` file controls who may administer principals. The realm database is the most sensitive file on the system, so back it up and restrict access.
+
+### Kerberos-Enabled Services
+
+| Service | How |
+| --- | --- |
+| SSH | `GSSAPIAuthentication yes` in `sshd_config`, `ssh -K user@host` forwards the ticket |
+| NFSv4 | Mount option `sec=krb5` (auth), `krb5i` (integrity), `krb5p` (privacy/encryption) |
+| Apache / Nginx | `mod_auth_gssapi` (SPNEGO) |
+| PostgreSQL | `gss` method in `pg_hba.conf` |
+| Samba | AD member server uses Kerberos for client authentication |
+| Hadoop, Kafka | Strong Kerberos support for service identity |
+
+### Joining Linux to Active Directory
+
+```bash
+sudo apt install realmd sssd sssd-tools adcli krb5-user packagekit      # Debian / Ubuntu
+sudo dnf install realmd sssd oddjob oddjob-mkhomedir adcli krb5-workstation
+realm discover corp.example.com
+sudo realm join -U Administrator corp.example.com
+id jsmith@corp.example.com
+sudo realm permit jsmith@corp.example.com        # allow only chosen users to log in
+```
+
+### Kerberos Troubleshooting
+
+| Error | Cause and fix |
+| --- | --- |
+| `Clock skew too great` | Clocks differ by more than 5 minutes. Fix NTP |
+| `Cannot find KDC for realm` | DNS or `krb5.conf` wrong. Check SRV records and firewall port 88 |
+| `Preauthentication failed` | Wrong password |
+| `Client not found in Kerberos database` | Principal does not exist (typo or wrong realm) |
+| `Server not found in Kerberos database` | Missing SPN/principal, or wrong hostname (check `rdns = false`, DNS forward and reverse records) |
+| `Decrypt integrity check failed` | Keytab out of date (key version `kvno` mismatch) after a password change |
+| `KDC has no support for encryption type` | Enctype mismatch (for example RC4 disabled). Align enctypes |
+| Ticket expired | Run `kinit` again, or renew with `kinit -R` |
+
+### Security Notes
+
+- Treat keytabs like passwords: `chmod 600`, owned by the service user.
+- Attacks to know: **Kerberoasting** (offline cracking of service ticket hashes for weak service-account passwords), **AS-REP roasting**, **Pass-the-Ticket**, **Golden Ticket** (forged TGT using the `krbtgt` key).
+- Defenses: long random service passwords (or gMSA), AES encryption types only, resetting `krbtgt` twice after compromise, monitoring ticket requests.
+
+| Protocol | Characteristics |
+| --- | --- |
+| Kerberos | Ticket-based, mutual authentication, needs time sync and DNS |
+| NTLM | Challenge-response fallback, weaker, no mutual authentication |
+| LDAP simple bind | Sends the password to the directory (needs TLS) |
+
+## OpenLDAP and Directory Services
+
+**LDAP** (Lightweight Directory Access Protocol, RFC 4511) is a protocol for reading and updating a **directory**: a read-optimized, hierarchical database of users, groups, hosts and other objects. **OpenLDAP** is the open-source LDAP implementation. Its server daemon is **`slapd`**.
+
+| Item | Value |
+| --- | --- |
+| Ports | 389 (LDAP, with StartTLS), 636 (LDAPS), 3268 / 3269 (AD Global Catalog) |
+| Server | `slapd` |
+| Client tools | `ldapsearch`, `ldapadd`, `ldapmodify`, `ldapdelete`, `ldappasswd`, `ldapwhoami` (package `ldap-utils` / `openldap-clients`) |
+| Data format | **LDIF** (LDAP Data Interchange Format, plain text) |
+
+> Red Hat Enterprise Linux 8 and later no longer ship the OpenLDAP *server*. Use **389 Directory Server** or **FreeIPA** there. The client libraries and tools remain available.
+
+### Data Model
+
+```text
+dc=example,dc=com                        <- base DN / suffix
+├── ou=People
+│   ├── uid=alice,ou=People,dc=example,dc=com
+│   └── uid=bob,ou=People,dc=example,dc=com
+└── ou=Groups
+    └── cn=devs,ou=Groups,dc=example,dc=com
+```
+
+| Term | Meaning |
+| --- | --- |
+| Entry | One object in the tree (a user, a group) |
+| DN | Distinguished Name: full path of an entry (`uid=alice,ou=People,dc=example,dc=com`) |
+| RDN | Relative DN: the leftmost part (`uid=alice`) |
+| Attribute | Named value (can be multi-valued): `mail`, `uidNumber` |
+| objectClass | Defines which attributes an entry must or may have (structural, auxiliary, abstract) |
+| Schema | Collection of objectClasses and attributes (`core`, `cosine`, `inetorgperson`, `nis`) |
+
+| Common attribute | Meaning |
+| --- | --- |
+| `dc` / `ou` / `cn` | Domain component / organizational unit / common name |
+| `uid` / `sn` / `mail` | Login name / surname / email |
+| `userPassword` | Password hash (`{SSHA}`, `{CRYPT}`, `{ARGON2}`) |
+| `uidNumber` / `gidNumber` / `homeDirectory` / `loginShell` | POSIX account attributes (`posixAccount`) |
+| `memberUid` / `member` | Group membership |
+
+### LDIF Example
+
+```text
+dn: ou=People,dc=example,dc=com
+objectClass: organizationalUnit
+ou: People
+
+dn: uid=alice,ou=People,dc=example,dc=com
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+cn: Alice Smith
+sn: Smith
+uid: alice
+uidNumber: 10001
+gidNumber: 10001
+homeDirectory: /home/alice
+loginShell: /bin/bash
+mail: alice@example.com
+userPassword: {SSHA}generated-with-slappasswd
+```
+
+### Installation and Configuration
+
+```bash
+sudo apt install slapd ldap-utils                 # Debian / Ubuntu
+sudo dpkg-reconfigure slapd                       # set the domain, base DN, admin password
+sudo slappasswd -s 'S3cret!'                      # generate a password hash for LDIF
+sudo ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config dn      # admin access over the local socket
+slapcat -n 1 > backup.ldif                        # export the database (backup)
+sudo systemctl enable --now slapd
+```
+
+- Modern OpenLDAP is configured **online** through `cn=config` (OLC, stored under `/etc/ldap/slapd.d/`). The old `slapd.conf` is deprecated.
+- The default database backend is **MDB** (`olcDatabase={1}mdb`).
+- `slapadd` and `slapcat` work on the files directly, so stop `slapd` first for `slapadd`.
+
+### Client Tools and Search Filters
+
+```bash
+ldapsearch -x -H ldap://ldap.example.com -b "dc=example,dc=com" \
+  -D "cn=admin,dc=example,dc=com" -W "(uid=alice)" cn mail
+ldapsearch -x -LLL -b "dc=example,dc=com" "(&(objectClass=posixAccount)(uid=a*))" uid uidNumber
+ldapadd -x -D "cn=admin,dc=example,dc=com" -W -f users.ldif
+ldapmodify -x -D "cn=admin,dc=example,dc=com" -W -f change.ldif
+ldappasswd -x -D "cn=admin,dc=example,dc=com" -W -S "uid=alice,ou=People,dc=example,dc=com"
+ldapdelete -x -D "cn=admin,dc=example,dc=com" -W "uid=alice,ou=People,dc=example,dc=com"
+ldapwhoami -x -ZZ -H ldap://ldap.example.com -D "uid=alice,ou=People,dc=example,dc=com" -W
+```
+
+| Filter | Meaning |
+| --- | --- |
+| `(uid=alice)` | Equality |
+| `(uid=a*)` | Wildcard |
+| `(&(a=1)(b=2))` / `(\|(a=1)(b=2))` / `(!(a=1))` | AND / OR / NOT |
+| `(uidNumber>=10000)` | Comparison |
+
+### Using LDAP for Linux Logins (SSSD)
+
+```ini
+# /etc/sssd/sssd.conf   (chmod 600, owned by root)
+[sssd]
+services = nss, pam
+domains = LDAP
+
+[domain/LDAP]
+id_provider = ldap
+auth_provider = ldap
+ldap_uri = ldaps://ldap.example.com
+ldap_search_base = dc=example,dc=com
+ldap_tls_reqcert = demand
+cache_credentials = true
+```
+
+```text
+# /etc/nsswitch.conf
+passwd:  files sss
+group:   files sss
+```
+
+Other uses: login for Jenkins, GitLab, Grafana, Nextcloud, VPNs and mail servers, central SSH public keys (`sshPublicKey` with `AuthorizedKeysCommand`), address books.
+
+### Security and Operations
+
+- Use **TLS** (StartTLS on 389 or LDAPS on 636). A simple bind over plain LDAP sends the password in clear text.
+- Disable anonymous binds. Restrict who can read `userPassword` with ACLs (`olcAccess`).
+- Index frequently searched attributes (`olcDbIndex: uid eq`).
+- Replication: **syncrepl** (provider/consumer, or multi-provider).
+- Back up with `slapcat`.
+
+| Error | Cause |
+| --- | --- |
+| `ldap_bind: Invalid credentials (49)` | Wrong DN or password |
+| `No such object (32)` | Wrong base DN or missing entry |
+| `Can't contact LDAP server (-1)` | Firewall, wrong URI, or TLS/certificate problem |
+| `Insufficient access (50)` | ACL denies the operation |
+| `Strong(er) authentication required (8)` | Server demands TLS |
+
+### OpenLDAP versus Active Directory
+
+| Item | OpenLDAP | Active Directory |
+| --- | --- | --- |
+| Nature | Pure LDAP directory server | LDAP + Kerberos + DNS + Group Policy + replication |
+| Authentication | LDAP bind (add Kerberos separately) | Kerberos and NTLM built in |
+| Windows client management | None | Group Policy, domain join |
+| Flexibility / cost | Highly flexible, free | Integrated, licensed with Windows Server |
+
+### FreeIPA
+
+**FreeIPA** (Red Hat IdM) bundles **389 Directory Server (LDAP) + MIT Kerberos + a certificate authority + DNS + SSSD client integration** into one Linux identity-management platform.
+
+```bash
+sudo ipa-server-install                       # set up the server
+sudo ipa-client-install                       # join a Linux client
+kinit admin
+ipa user-add alice --first=Alice --last=Smith
+ipa group-add devs ; ipa group-add-member devs --users=alice
+ipa hbacrule-add allow_ssh                    # host-based access control
+```
 
 ## Archives & Compression
 
@@ -3508,7 +4368,65 @@ shutdown -c             # Cancel a scheduled shutdown
 
 ### Swap Space & Virtual Memory
 
-When physical RAM fills up, the kernel moves inactive memory pages to disk (swap) to free RAM — a core OS memory-management concept. (Creating swap partitions and swap files is covered in the Disks, Filesystems & Storage section.)
+When physical RAM fills up, the kernel moves inactive memory pages to disk (swap) to free RAM. Swap can be a **partition** or a **file**, and several can be active at once. (Creating swap partitions and swap files is covered in the Disks, Filesystems & Storage section.)
+
+#### Checking Which Swap Is Active
+
+```bash
+cat /proc/swaps
+```
+
+```text
+Filename        Type        Size      Used    Priority
+/dev/sda2       partition   4194300   10240   -2
+/swapfile       file        2097148   0       -3
+```
+
+| Column | Meaning |
+| --- | --- |
+| `Filename` | Device or file in use as swap |
+| `Type` | `partition` or `file` |
+| `Size` / `Used` | In **KiB** (divide by 1024 twice for GiB) |
+| `Priority` | Higher is used first. Equal priorities are used round-robin (striped) |
+
+> If `cat /proc/swaps` prints only the header line, **no swap is active**. A swap entry in `/etc/fstab` that is not listed here is configured but not turned on.
+
+| Command | What it shows |
+| --- | --- |
+| `cat /proc/swaps` | Kernel's list of active swap areas (source of truth) |
+| `swapon --show` | Same data in a friendly table (`NAME TYPE SIZE USED PRIO`) |
+| `swapon -s` | Older equivalent of `/proc/swaps` |
+| `free -h` | Total, used, and free swap alongside RAM |
+| `grep -i swap /proc/meminfo` | `SwapTotal`, `SwapFree`, `SwapCached` |
+| `lsblk` | A swap partition shows `[SWAP]` as its mountpoint |
+| `blkid \| grep -i swap` | Partitions formatted as swap (`TYPE="swap"`) |
+| `grep swap /etc/fstab` | Swap that is *configured* to start at boot |
+| `systemctl list-units --type=swap` | systemd swap units (`dev-sda2.swap`) |
+| `zramctl` | Compressed RAM swap (`/dev/zram0`) |
+| `vmstat 1` | `si` / `so` columns above 0 for a sustained time means active swapping |
+
+#### Turning Swap On and Off, and Setting Priority
+
+```bash
+sudo swapon /dev/sdb2                 # activate
+sudo swapon -p 10 /dev/sdb2           # activate with priority 10
+sudo swapoff /dev/sdb2                # deactivate (pages are moved back into RAM first)
+sudo swapon -a                        # activate everything in /etc/fstab
+# /etc/fstab with priority:  UUID=xxxx  none  swap  sw,pri=10  0  0
+```
+
+#### Which Processes Are Using Swap
+
+```bash
+grep VmSwap /proc/<PID>/status
+for f in /proc/[0-9]*/status; do awk '/^Name|^VmSwap/{printf $2" "} END{print ""}' "$f"; done | sort -k2 -nr | head
+```
+
+#### Notes
+
+- Hibernation needs swap at least as large as the RAM in use. Servers rarely need it.
+- Swap partition versus swap file performs about the same on modern kernels. A file is easier to resize.
+- `vm.swappiness` (see **Swap and the OOM Killer**) controls how eagerly the kernel swaps.
 
 ### Reading free -h Correctly
 
@@ -4063,17 +4981,82 @@ sudo aureport --auth --summary                     # authentication summary
 # Persist rules in /etc/audit/rules.d/*.rules
 ```
 
-### Time Synchronization
+### Time Synchronization and NTP
 
-Wrong clocks break TLS validation, JWT/token expiry, AWS request signatures, Kerberos (±5 min), log correlation, and distributed databases.
+Wrong clocks break TLS validation, JWT/token expiry, AWS request signatures, Kerberos (±5 minutes), log correlation, and distributed databases.
+
+#### NTP Concepts
+
+**NTP** (Network Time Protocol) synchronizes clocks over **UDP 123**. Servers form a hierarchy of **strata**.
+
+| Stratum | Meaning |
+| --- | --- |
+| 0 | Reference clock (atomic, GPS), not on the network |
+| 1 | Server directly attached to a stratum 0 clock |
+| 2 to 15 | Each level synchronizes from the level above |
+| 16 | Unsynchronized |
+
+| Term | Meaning |
+| --- | --- |
+| Offset | Difference between your clock and the server's |
+| Delay (RTT) | Network round-trip time to the server |
+| Jitter | Variation in measurements |
+| Step vs slew | Step jumps the clock (for large errors). Slew speeds up or slows down the clock gradually |
+| NTS | Network Time Security (RFC 8915), authenticated NTP |
+| SNTP | Simplified client-only NTP |
+
+#### NTP Software
+
+| Daemon | Notes |
+| --- | --- |
+| `chrony` (`chronyd`) | Default on RHEL/Fedora and many cloud images. Good on VMs and unstable networks |
+| `systemd-timesyncd` | Lightweight SNTP client, default on Ubuntu desktop and many servers |
+| `ntpd` (`ntp`, `ntpsec`) | Classic reference implementation |
+| `ntpdate` | Obsolete one-shot tool. Use `chronyd -q` or `sntp` |
+
+```text
+# /etc/chrony/chrony.conf  (RHEL: /etc/chrony.conf)
+pool 2.pool.ntp.org iburst            # use several servers; iburst = fast initial sync
+makestep 1.0 3                        # step the clock if off by >1 s during the first 3 updates
+rtcsync                               # keep the hardware clock in sync
+driftfile /var/lib/chrony/drift
+allow 192.168.1.0/24                  # serve time to this LAN
+# local stratum 10                    # for an isolated network with no upstream
+```
+
+#### Check Status
 
 ```bash
-timedatectl                              # time, zone, "System clock synchronized: yes"
-sudo timedatectl set-timezone UTC        # servers: use UTC
+timedatectl                                  # "System clock synchronized: yes", "NTP service: active"
+sudo timedatectl set-timezone UTC            # servers: use UTC
 sudo timedatectl set-ntp true
-chronyc tracking ; chronyc sources -v    # chrony (RHEL default): offset and upstreams
-timedatectl timesync-status              # systemd-timesyncd (Ubuntu default)
+chronyc tracking                             # Stratum, System time offset, Frequency, Leap status
+chronyc sources -v                           # ^* best, ^+ usable, ^- not combined, ^? unreachable
+chronyc sourcestats
+sudo chronyc makestep                        # force an immediate step
+chronyc clients                              # clients served (when allow is set)
+ntpq -p                                      # ntpd: remote refid st when poll reach delay offset jitter
+timedatectl timesync-status                  # systemd-timesyncd
+hwclock --show ; sudo hwclock --systohc      # hardware clock; copy system time to it
 ```
+
+| `ntpq -p` mark | Meaning |
+| --- | --- |
+| `*` | Current system peer (selected) |
+| `+` | Good candidate, included in the combined result |
+| `-` / `x` | Outlier / false ticker |
+| `reach` `377` | All of the last 8 polls succeeded |
+
+#### Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `System clock synchronized: no` | NTP service stopped, firewall blocking UDP 123, or no reachable source |
+| `reach 0` | Server unreachable. Check DNS, firewall, routing |
+| Huge offset | Enable step (`makestep`), or run `chronyc makestep` |
+| Two daemons fight | Only one of `chrony`, `ntpd`, `timesyncd` should run (`timedatectl` shows the active one) |
+| Clock drifts in a VM | Use `chrony`. Avoid having both hypervisor time sync and NTP adjusting the clock |
+| Dual-boot with Windows shows wrong time | Linux keeps the RTC in UTC, Windows in local time. Use `timedatectl set-local-rtc 0` and set Windows `RealTimeIsUniversal` |
 
 > Cloud: use the provider's source (AWS Time Sync at `169.254.169.123`; Azure syncs from the host). Don't point cloud VMs at random public pools.
 

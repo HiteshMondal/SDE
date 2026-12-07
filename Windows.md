@@ -155,6 +155,28 @@ Windows uses a **hybrid kernel** (the NT kernel). It combines microkernel-style 
 
 > Security note: a second `lsass.exe`, or one not running from `C:\Windows\System32`, is a classic malware indicator.
 
+### Desktop Shell and Window Manager (Windows GUI Stack)
+
+Linux has swappable layers (display server, window manager, desktop environment). Windows ships **one integrated GUI stack**.
+
+| Linux layer | Windows component |
+| --- | --- |
+| Display server / graphics | `win32k` kernel-mode windowing and GDI/DirectX stack |
+| Compositor | **DWM** (Desktop Window Manager, `dwm.exe`) |
+| Window manager | USER subsystem in `win32k` + DWM (borders, focus, snapping, virtual desktops) |
+| Desktop environment (panel, file manager, launcher) | **Explorer shell** (`explorer.exe`): taskbar, Start menu, desktop, File Explorer |
+| Display manager (login screen) | `winlogon.exe` + **LogonUI** and credential providers |
+
+- **DWM** is always on since Windows 8. It composites every window through the GPU, which enables transparency, thumbnails, and animation. A DWM or graphics driver problem causes black screens and flicker (`Win+Ctrl+Shift+B` restarts the graphics stack).
+- The shell is replaceable by changing `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\Shell` (default `explorer.exe`). Kiosk and "Assigned Access" modes use this idea. Third-party tiling tools (FancyZones from PowerToys, komorebi) add window-management features on top of DWM.
+- **Windows Server Core** has no desktop shell, only `cmd.exe`/PowerShell, which saves RAM and attack surface (similar to a headless Linux server).
+
+```cmd
+taskkill /f /im explorer.exe & start explorer.exe      :: restart the shell (frozen taskbar)
+tasklist /fi "IMAGENAME eq dwm.exe"
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v Shell
+```
+
 ### File Systems
 
 | File System | Characteristics | Typical Use |
@@ -1646,6 +1668,95 @@ certutil -urlcache -split -f https://host/file.cer file.cer
 
 ---
 
+## LAN and Workgroup Networking
+
+### Workgroup versus Domain
+
+| Item | Workgroup | Domain (Active Directory) |
+| --- | --- | --- |
+| Accounts | Local accounts on **each** PC | Central accounts on domain controllers |
+| Security | Decentralized | Centralized (Group Policy, Kerberos) |
+| Typical size | Fewer than about 20 PCs | Any size |
+| Setup | Default name `WORKGROUP` | Join with `Add-Computer` |
+| Authentication | NTLM against the local SAM | Kerberos (NTLM fallback) |
+
+A workgroup user must have a matching account (same name and password) on each machine they access. Windows client editions allow at most **20 simultaneous inbound SMB connections**.
+
+### SMB File Sharing Basics
+
+| Item | Details |
+| --- | --- |
+| Protocol | SMB (Server Message Block), TCP 445 |
+| Versions | SMB1 (disabled, insecure), SMB 2.x, SMB 3.x (signing, encryption, multichannel) |
+| Linux/Samba compatibility | Windows shares work with Samba on Linux (see the Samba section in the Linux guide) |
+
+```powershell
+Get-SmbShare                                   # shares on this PC
+Get-SmbConnection                              # outbound connections (client side)
+Get-SmbSession ; Get-SmbOpenFile               # who is connected / which files are open
+Get-SmbServerConfiguration | Select EnableSMB1Protocol, EnableSMB2Protocol, RequireSecuritySignature
+Get-SmbClientConfiguration | Select RequireSecuritySignature, EnableInsecureGuestLogons
+Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force
+Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol
+Test-NetConnection server01 -Port 445
+```
+
+> Recent Windows 11 builds tighten SMB defaults (for example required SMB signing for outbound connections on Pro/Enterprise/Education, and blocked insecure guest logons). Verify with `Get-SmbClientConfiguration` before assuming a Samba share with `guest ok = yes` will work.
+
+### Network Discovery and Name Resolution
+
+| Mechanism | Port | Notes |
+| --- | --- | --- |
+| DNS | 53 | Preferred. Works with domains and the hosts file |
+| LLMNR | UDP 5355 | Multicast fallback for single-label names. Can be poisoned |
+| mDNS | UDP 5353 | `.local` names |
+| NetBIOS (NBNS) | UDP 137 | Legacy name service |
+| WS-Discovery / SSDP | UDP 3702 / 1900 | Network discovery services (FDResPub, SSDP Discovery) |
+
+HomeGroup was removed in Windows 10 1803. The old "Computer Browser" listing depended on SMB1, so other computers often do **not** appear in Network. Connect directly with `\\server\share` or `\\192.168.1.20\share`.
+
+### NetBIOS on Windows
+
+NetBIOS over TCP/IP (NetBT) uses UDP 137, UDP 138 and TCP 139, with 15-character names plus a one-byte service suffix. Modern SMB uses TCP 445 directly.
+
+```cmd
+nbtstat -n                    :: names registered on this PC
+nbtstat -A 192.168.1.20       :: name table of a remote host by IP
+nbtstat -a SERVER01           :: name table by name
+nbtstat -c                    :: NetBIOS name cache
+nbtstat -R                    :: purge and reload the name cache
+```
+
+```powershell
+# 0 = DHCP default, 1 = enable, 2 = disable NetBIOS over TCP/IP
+Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=true" |
+  Invoke-CimMethod -MethodName SetTcpipNetbios -Arguments @{TcpipNetbiosOptions=2}
+```
+
+- GUI path: adapter > IPv4 > Properties > Advanced > **WINS** tab > *Disable NetBIOS over TCP/IP*.
+- Name files: `C:\Windows\System32\drivers\etc\lmhosts` (static NetBIOS mappings). **WINS** is the legacy central NetBIOS name server.
+- **Security:** disable NetBIOS and LLMNR where possible (Group Policy *Turn off multicast name resolution*), because NBT-NS/LLMNR poisoning is a common credential-theft technique.
+
+### Troubleshooting Shares
+
+| Symptom | Fix |
+| --- | --- |
+| System error 53 | Name not found or SMB blocked. Test `ping`, `nslookup`, `Test-NetConnection -Port 445` |
+| System error 5 / `NT_STATUS_ACCESS_DENIED` | Share or NTFS permissions, wrong account |
+| System error 1219 | Conflicting credentials: `net use * /delete` then reconnect |
+| System error 1326 | Wrong username or password (workgroup needs a matching local account) |
+| System error 67 | Share name wrong |
+| Can reach by IP but not by name | DNS/NetBIOS/LLMNR problem. Use the FQDN |
+| Connects, then cannot see files | NTFS permissions (the more restrictive of share and NTFS wins) |
+
+```cmd
+net view \\server01
+net use Z: \\server01\share /user:server01\alice *
+net use * /delete /y
+```
+
+---
+
 ## Archives and Compression
 
 ```cmd
@@ -2013,6 +2124,28 @@ Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | Select-Object DeviceID
 (Get-Date) - (Get-CimInstance Win32_OperatingSystem).LastBootUpTime     # uptime
 ```
 
+### Page File (Virtual Memory) Status
+
+The Windows equivalent of Linux swap is the **page file** (`C:\pagefile.sys`). Windows also uses `swapfile.sys` for modern apps.
+
+```powershell
+Get-CimInstance Win32_PageFileUsage | Select-Object Name, AllocatedBaseSize, CurrentUsage, PeakUsage   # sizes in MB
+Get-CimInstance Win32_PageFileSetting                          # configured sizes (empty = system managed)
+(Get-Counter '\Paging File(_Total)\% Usage').CounterSamples.CookedValue
+Get-CimInstance Win32_OperatingSystem | Select-Object TotalVirtualMemorySize, FreeVirtualMemory     # KB
+```
+
+```cmd
+sysdm.cpl                       :: Advanced > Performance Settings > Advanced > Virtual memory
+wmic pagefile list /format:list :: legacy, may be missing on recent Windows 11
+```
+
+| Linux | Windows |
+| --- | --- |
+| `cat /proc/swaps`, `swapon --show` | `Get-CimInstance Win32_PageFileUsage` |
+| `free -h` | Task Manager > Performance > Memory (Committed) |
+| `vmstat` `si/so` | Counter `\Memory\Pages/sec` |
+
 ### Linux Monitoring Equivalents
 
 | Linux | Windows |
@@ -2270,14 +2403,49 @@ msconfig
 
 ### Time Synchronization
 
+The **Windows Time service** (`W32Time`) keeps clocks synchronized using SNTP/NTP over **UDP 123**. Wrong system time breaks TLS certificate validation, Kerberos (5-minute tolerance), and MFA codes.
+
+#### Time Hierarchy
+
+| Computer | Time source |
+| --- | --- |
+| Domain member PC/server | Its domain controller (`NT5DS` type) |
+| Domain controller | The **PDC Emulator** of its domain (up to the forest root) |
+| **PDC Emulator of the forest root** | An **external NTP source** you configure |
+| Workgroup PC | `time.windows.com` by default (`NTP` type) |
+
 ```cmd
-w32tm /query /status
+w32tm /query /status                           :: source, stratum, last sync, offset
+w32tm /query /source                           :: where this PC gets its time
+w32tm /query /peers
 w32tm /query /configuration
-w32tm /resync
-w32tm /config /manualpeerlist:"time.windows.com" /syncfromflags:manual /update
-w32tm /monitor                         :: domain time sources
-net time \\server01                    :: time on a remote machine
+w32tm /resync                                  :: sync now
+w32tm /resync /rediscover                      :: re-detect the source then sync
+w32tm /stripchart /computer:time.windows.com /samples:5 /dataonly   :: measure offset
+w32tm /monitor                                 :: domain time sources
+net time \\server01                            :: time on a remote machine
+tzutil /g ; tzutil /s "India Standard Time"    :: time zone
 ```
+
+#### Configure the Forest Root PDC Emulator (external source)
+
+```cmd
+w32tm /config /manualpeerlist:"0.pool.ntp.org,0x8 1.pool.ntp.org,0x8" /syncfromflags:manual /reliable:yes /update
+net stop w32time && net start w32time
+w32tm /resync /rediscover
+```
+
+On other domain controllers and members, use `w32tm /config /syncfromflags:domhier /update`. `0x8` means client mode (recommended flag for each peer). To serve time to other devices, the NtpServer provider must be enabled (`HKLM\SYSTEM\CurrentControlSet\Services\W32Time\TimeProviders\NtpServer`, `Enabled = 1`) and UDP 123 allowed.
+
+#### Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Kerberos or logon errors with time skew | `w32tm /resync`, check the PDC emulator's source |
+| `The computer did not resync because no time data was available` | Firewall blocking UDP 123, source unreachable. Check `w32tm /query /peers` |
+| VM clock jumps | Both the hypervisor time-sync integration service and W32Time adjust the clock. Prefer one authoritative source |
+| Dual boot with Linux shows wrong time | Linux uses UTC in the hardware clock, Windows uses local time (`RealTimeIsUniversal` registry value) |
+| Time service stopped | `sc config w32time start= auto`, `net start w32time` |
 
 Wrong system time breaks TLS certificate validation, Kerberos authentication, and MFA codes.
 
@@ -3075,6 +3243,101 @@ klist                          :: list Kerberos tickets
 klist purge                    :: clear tickets (then re-authenticate)
 ```
 
+### Kerberos in Windows Domains
+
+Every domain controller runs a **KDC**, and the secret key of the built-in **`krbtgt`** account signs and encrypts all TGTs. Authentication uses the same flow as MIT Kerberos (AS-REQ/AS-REP, TGS-REQ/TGS-REP, AP-REQ/AP-REP, see the Kerberos section in the Linux guide).
+
+| Item | Default |
+| --- | --- |
+| Maximum TGT (user ticket) lifetime | 10 hours |
+| Maximum renewal | 7 days |
+| Maximum service ticket lifetime | 600 minutes |
+| Maximum clock tolerance | 5 minutes |
+| Ports | 88 (KDC), 464 (password change), 389/636 (LDAP) |
+| Ticket contents | Includes the **PAC** (Privilege Attribute Certificate): user SID and group SIDs |
+
+#### SPNs
+
+A **Service Principal Name** (`HTTP/web1.corp.example.com`, `MSSQLSvc/db1.corp.example.com:1433`) ties a service to an account. A missing or **duplicate SPN** causes Kerberos failures (and a silent fallback to NTLM).
+
+```cmd
+setspn -L WEB1                      :: SPNs registered on an account
+setspn -Q HTTP/web1.corp.example.com
+setspn -X                           :: find duplicate SPNs
+klist                               :: tickets in the current logon session
+klist tgt                           :: TGT details
+klist get cifs/fileserver.corp.example.com   :: request a service ticket
+klist purge                         :: clear tickets (then retry)
+```
+
+#### Delegation
+
+| Type | Notes |
+| --- | --- |
+| Unconstrained | Server receives the user's TGT. Dangerous, avoid |
+| Constrained | Server can impersonate only to listed services |
+| Resource-based constrained (RBCD) | The target resource decides who may delegate to it |
+
+#### Events and Troubleshooting
+
+| Event ID | Meaning |
+| --- | --- |
+| 4768 | TGT requested (successful logon) |
+| 4769 | Service ticket requested |
+| 4771 | Kerberos pre-authentication failed (bad password) |
+| 4740 | Account locked out |
+
+- `KRB_AP_ERR_SKEW`: clock skew above 5 minutes. Run `w32tm /resync`.
+- `KDC_ERR_S_PRINCIPAL_UNKNOWN`: SPN missing or wrong name used (connecting by IP forces NTLM).
+- `KRB_AP_ERR_MODIFIED`: SPN registered on the wrong account, or password changed.
+- Always connect by **FQDN**, not IP address, to get Kerberos.
+
+#### Attacks and Defenses
+
+| Attack | Defense |
+| --- | --- |
+| Kerberoasting (cracking service ticket hashes) | Long random service passwords, **gMSA**, AES-only enctypes |
+| AS-REP roasting | Do not disable pre-authentication |
+| Golden Ticket (forged TGT) | Reset `krbtgt` password **twice** after compromise, monitor ticket anomalies |
+| Pass-the-Ticket | Credential Guard, short ticket lifetimes, **Protected Users** group |
+| RC4 downgrade | Disable RC4 where possible (enforce AES) |
+
+### Windows Authentication Architecture (LSA, SSPs and Credential Providers)
+
+Windows has no `/etc/pam.d`. Instead, authentication is built from these components.
+
+```text
+User types credentials
+        |
+winlogon.exe + LogonUI  -> Credential Provider (password, PIN, Hello, smart card, FIDO2)
+        |
+lsass.exe (Local Security Authority)
+        |  SSPI: security packages (SSP/AP)
+        +-- Negotiate (SPNEGO)  -> picks Kerberos, else NTLM
+        +-- Kerberos / NTLM / Schannel (TLS) / CredSSP (RDP) / Digest / CloudAP (Entra ID)
+        |
+Access token created (SIDs, groups, privileges) -> user session starts
+```
+
+| PAM concept | Windows equivalent |
+| --- | --- |
+| `auth` modules | Credential providers + authentication packages in LSASS |
+| `account` modules | Account restrictions: logon hours, disabled/expired accounts, workstation restrictions, "Allow log on locally" rights |
+| `password` modules | Password policy (`secpol.msc`), password filter DLLs |
+| `session` modules | Profile loading, token creation, Session 0/1 handling by Winlogon |
+| `nsswitch.conf` | LSA lookups of names and SIDs (local SAM, domain controller) |
+| Module stack in `/etc/pam.d` | Registered packages: `HKLM\SYSTEM\CurrentControlSet\Control\Lsa` (`Security Packages`, `Authentication Packages`) |
+
+```cmd
+reg query HKLM\SYSTEM\CurrentControlSet\Control\Lsa /v "Security Packages"
+whoami /groups
+klist
+```
+
+- **GINA** was the replaceable logon module in Windows XP. Windows Vista and later use **credential providers**.
+- Protect LSASS with **LSA Protection** (`RunAsPPL`) and **Credential Guard** (see Account Protection).
+- Audit logons with Security Event IDs 4624 and 4625.
+
 ### Hardening Checklist
 
 ```text
@@ -3263,6 +3526,49 @@ Get-DhcpServerv4Lease -ScopeId 192.168.1.0
 ```
 
 Only one DHCP server should serve a subnet. A rogue router with DHCP enabled is a classic cause of "wrong IP or gateway on some PCs".
+
+#### DHCP Lease, Relay, Failover and Client Checks
+
+| Concept | Details |
+| --- | --- |
+| DORA | Discover, Offer, Request, Acknowledge (UDP 67 server / 68 client) |
+| Default lease | 8 days for wired scopes (shorten for Wi-Fi or guest networks) |
+| Renewal | T1 at 50% (unicast to the same server), T2 at 87.5% (broadcast to any server) |
+| Authorization | Server must be authorized in AD (`Add-DhcpServerInDC`), otherwise it will not lease |
+| Exclusion range | Addresses inside a scope that the server never hands out (static devices) |
+| Reservation | Fixed address bound to a MAC address |
+| Relay | Router `ip helper-address` forwards broadcasts to a DHCP server on another subnet |
+| Conflict detection | Server pings an address before offering it |
+
+```powershell
+Add-DhcpServerv4ExclusionRange -ScopeId 192.168.1.0 -StartRange 192.168.1.1 -EndRange 192.168.1.20
+Set-DhcpServerv4Scope -ScopeId 192.168.1.0 -LeaseDuration 8.00:00:00
+Get-DhcpServerv4Lease -ScopeId 192.168.1.0
+Remove-DhcpServerv4Lease -IPAddress 192.168.1.105
+Get-DhcpServerv4ScopeStatistics -ScopeId 192.168.1.0
+Get-DhcpServerv4FreeIPAddress -ScopeId 192.168.1.0
+Add-DhcpServerv4Failover -ComputerName dhcp1 -PartnerServer dhcp2 -Name "dhcp1-dhcp2" `
+  -ScopeId 192.168.1.0 -LoadBalancePercent 50 -SharedSecret "<secret>"      # active/active failover
+Backup-DhcpServer -Path C:\DhcpBackup
+```
+
+Logs: `C:\Windows\System32\dhcp`. Console: `dhcpmgmt.msc`.
+
+**Client-side checks**
+
+```cmd
+ipconfig /all                        :: DHCP enabled, lease obtained/expires, DHCP server address
+ipconfig /release && ipconfig /renew
+```
+
+```powershell
+Get-NetIPInterface | Select InterfaceAlias, Dhcp
+Set-NetIPInterface -InterfaceAlias "Ethernet" -Dhcp Enabled
+```
+
+- `169.254.x.x` (APIPA) means no DHCP answer (server down, VLAN, relay, or scope exhausted).
+- Two DHCP servers on one subnet (for example a rogue router) give clients wrong gateways. Use **DHCP snooping** on switches.
+- Common option codes: 3 router, 6 DNS, 15 domain name, 42 NTP, 66/67 PXE (TFTP server and boot file), 51 lease time.
 
 ### IIS Basics
 

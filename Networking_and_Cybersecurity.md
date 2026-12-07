@@ -917,6 +917,46 @@ It encrypts:
 
 SFTP should not be confused with **FTPS**, which is FTP secured using TLS. SFTP is a separate protocol that operates through SSH.
 
+#### TFTP (Trivial File Transfer Protocol)
+
+TFTP is a very simple protocol for transferring files over **UDP port 69**. It has no login, no directory listing, and no encryption, and it is meant for small, trusted, automated transfers.
+
+| Feature | TFTP | FTP |
+| --- | --- | --- |
+| Transport | UDP 69 | TCP 21 (control) + 20 (data) |
+| Authentication | None | Username/password |
+| Encryption | None | None (FTPS/SFTP add it) |
+| Directory listing | No | Yes |
+| Reliability | Own stop-and-wait ACKs | TCP |
+| Code size | Tiny (fits in firmware/ROM) | Larger |
+
+**How it works**
+
+- The client sends a **RRQ** (read request) or **WRQ** (write request) to server port 69.
+- Data moves in **fixed 512-byte blocks** (**DATA**), and each block must be acknowledged (**ACK**) before the next is sent (**stop-and-wait**). An **ERROR** packet reports problems.
+- The server answers from a **new ephemeral port** (the transfer ID), so firewalls must allow the return traffic.
+- A block shorter than 512 bytes marks the end of the file. The `blksize` option (RFC 2348) allows larger blocks for speed.
+
+**Where it is used**
+
+- **PXE / network boot:** DHCP options 66/67 tell the client the TFTP server and boot file (also used by thin clients).
+- Backing up and restoring **router and switch configs and IOS images** (`copy running-config tftp:`).
+- Loading **VoIP phone firmware** and configuration, and booting embedded devices.
+
+```bash
+sudo apt install tftpd-hpa                       # server, root dir usually /srv/tftp
+tftp 192.168.1.10                                # client
+tftp> get config.txt
+tftp> put backup.cfg
+```
+
+```text
+Router# copy running-config tftp:
+Router# copy tftp: flash:
+```
+
+**Security:** because TFTP has no authentication, restrict it by source IP or ACL, serve a dedicated read-only directory, and avoid exposing UDP 69 to the internet. Prefer SFTP or SCP for anything sensitive.
+
 #### SSH (Secure Shell)
 
 SSH is a secure protocol used for **remote login, command execution, and secure file transfer**.
@@ -949,20 +989,70 @@ SSH can authenticate users using passwords or, preferably in many administrative
 
 #### Telnet
 
-Telnet is an older protocol for **remote command-line access**.
+Telnet is an old protocol (RFC 854) for **remote command-line access** over **TCP port 23**. It uses the **NVT** (Network Virtual Terminal), a simple 7-bit ASCII terminal model, and negotiates options with `IAC` commands (`DO`, `DONT`, `WILL`, `WONT`) for things like echo and window size.
 
-**Common port:** `TCP 23`
-
-Unlike SSH, Telnet does **not encrypt the communication**. Usernames, passwords, commands, and other transmitted data can potentially be observed by an attacker who can capture the traffic.
-
-Therefore:
+Telnet does **not encrypt** anything. Usernames, passwords, and every command travel in clear text, so anyone who can capture the traffic can read it (in Wireshark, *Follow TCP Stream* shows the full session).
 
 ```text
 Telnet → Unencrypted → Insecure
-SSH    → Encrypted   → Secure alternative
+SSH    → Encrypted   → Secure replacement
 ```
 
-Telnet is largely deprecated for remote administration and is generally replaced by SSH.
+| | Telnet | SSH |
+| --- | --- | --- |
+| Port | TCP 23 | TCP 22 |
+| Encryption | None | Yes |
+| Authentication | Password in clear text | Password or public key |
+| Integrity | None | Yes |
+| Use today | Legacy gear, labs | Standard for remote administration |
+
+**Where it is still seen**
+
+- Old routers, switches, industrial devices, and IoT equipment. Devices left with Telnet and default passwords were recruited by the Mirai botnet.
+- Network labs (CCNA). On devices Telnet is configured under the VTY lines.
+- As a **raw TCP client to test a port or talk to a text-based service**:
+
+```bash
+telnet mail.example.com 25                 # manual SMTP session
+EHLO test.local
+MAIL FROM:<a@test.local>
+RCPT TO:<b@example.com>
+QUIT
+
+telnet www.example.com 80                  # manual HTTP request
+GET / HTTP/1.0
+(press Enter twice)
+```
+
+Use `Ctrl+]` then `quit` to leave a Linux `telnet` session.
+
+**Commands**
+
+```text
+# Cisco router/switch
+Router# telnet 10.0.0.2            ! open a session from the device
+(Ctrl+Shift+6, then x)             ! suspend the session and return to the local prompt
+Router# show sessions
+Router# resume 1
+Router# disconnect 1
+Router(config)# line vty 0 4
+Router(config-line)# login local
+Router(config-line)# transport input ssh      ! allow SSH only (blocks Telnet)
+```
+
+```cmd
+:: Windows: the Telnet client is not installed by default
+dism /online /Enable-Feature /FeatureName:TelnetClient
+:: Better for port testing:
+powershell Test-NetConnection mail.example.com -Port 25
+```
+
+```bash
+nc -zv host 443                            # modern port test
+openssl s_client -connect host:993         # test an encrypted service
+```
+
+**Security:** disable the Telnet server (`telnetd`, `transport input telnet`), allow only SSH, restrict VTY access with `access-class`, and never expose TCP 23 to the internet.
 
 #### SMTP (Simple Mail Transfer Protocol)
 
@@ -1181,6 +1271,7 @@ NTP allows devices to maintain clocks that are closely synchronized with a commo
 | ARP | IPv4-to-MAC resolution | No TCP/UDP port |
 | SNMP | Network monitoring/management | UDP 161/162 |
 | NTP | Time synchronization | UDP 123 |
+| TFTP | Simple file transfer (network boot, device configs and firmware) | UDP 69 |
 
 # TCP In Depth: Header, Sequence Numbers, Connection States, Flow Control and Congestion Control
 
@@ -1578,6 +1669,96 @@ When many stations share one channel, the MAC protocol decides who may transmit.
 
 **Ethernet exam traps:** a switch has one collision domain per port but still one broadcast domain. A hub is one collision domain. Minimum payload is 46 B, minimum frame 64 B.
 
+# WAN Fundamentals: DTE, DCE and Serial Links
+
+A **WAN** (Wide Area Network) connects sites across cities or countries using links **leased from a service provider**. WAN technologies operate mainly at **Layer 1 (physical) and Layer 2 (data link)**, with routers adding Layer 3 routing between sites.
+
+#### WAN Terminology
+
+| Term | Meaning |
+| --- | --- |
+| CPE (Customer Premises Equipment) | Equipment at the customer site: routers, CSU/DSU |
+| Demarcation point (demarc) | Where the provider's responsibility ends and the customer's begins |
+| Local loop (last mile) | Cable from the customer to the provider's nearest office |
+| CO (Central Office) | Provider facility that terminates local loops |
+| Toll / provider network | Provider's backbone between COs |
+| CSU/DSU | Digital "modem" for leased lines (T1/E1): provides **clocking**, line coding, and loopback tests |
+| Modem | Converts digital data to analog signals for telephone lines |
+
+#### DTE and DCE
+
+- **DTE (Data Terminal Equipment)** is the **end device** that originates or receives data: a router, PC, or terminal at the customer side.
+- **DCE (Data Circuit-terminating Equipment, also called Data Communications Equipment)** is the device that **provides clocking** and connects the DTE to the transmission link: a **CSU/DSU or modem**. In a lab, one router acts as the DCE.
+- The **DCE sets the line speed (clock)**, and the DTE follows it.
+
+```text
+[Router = DTE] ──serial cable── [CSU/DSU = DCE] ═══ provider WAN cloud ═══ [CSU/DSU = DCE] ──serial cable── [Router = DTE]
+```
+
+**Serial interface standards:** EIA/TIA-232 (RS-232), EIA/TIA-449, V.35, X.21, EIA-530, HSSI. Cisco routers use a smart serial (DB-60) port with the matching cable.
+
+In a **back-to-back lab link** (two routers joined directly with a DTE cable and a DCE cable), the router at the **DCE cable** end must supply the clock:
+
+```text
+R1(config)# interface serial 0/0/0
+R1(config-if)# ip address 10.0.0.1 255.255.255.252
+R1(config-if)# clock rate 64000          ! DCE side only
+R1(config-if)# no shutdown
+
+R2(config)# interface serial 0/0/0
+R2(config-if)# ip address 10.0.0.2 255.255.255.252
+R2(config-if)# no shutdown
+```
+
+```text
+R1# show controllers serial 0/0/0         ! shows "DCE V.35, clock rate 64000" or "DTE"
+R1# show interfaces serial 0/0/0
+R1# show ip interface brief
+```
+
+> In production, the provider's CSU/DSU supplies the clock, so `clock rate` is **not** configured. Entering it on a DTE interface returns "This command applies only to DCE interfaces".
+
+**DTE and DCE roles in other WAN technologies:** in X.25 and **Frame Relay**, the customer router is the **DTE** and the provider's switch is the **DCE**. **LMI** keepalives are exchanged between them, and each virtual circuit is identified by a **DLCI**.
+
+**Serial encapsulation**
+
+| Encapsulation | Notes |
+| --- | --- |
+| HDLC | Default on Cisco serial links, Cisco-proprietary |
+| PPP | Open standard: PAP/CHAP authentication, multilink, compression (`encapsulation ppp`, `ppp authentication chap`) |
+| Frame Relay | Legacy packet-switched WAN |
+
+| Troubleshooting `show interfaces serial` | Meaning |
+| --- | --- |
+| `administratively down` | Interface is shut: use `no shutdown` |
+| `down / down` | Cable unplugged or no signal from the DCE or provider |
+| `up / down` | Layer 2 problem: encapsulation mismatch (HDLC vs PPP), missing `clock rate`, or the far end is down |
+| `up / up` | Working |
+
+#### Line Speeds
+
+| Line | Rate |
+| --- | --- |
+| DS0 | 64 kbps (one voice channel) |
+| T1 / DS1 | 1.544 Mbps (24 × DS0), North America |
+| E1 | 2.048 Mbps (32 channels, 30 usable), Europe/India |
+| T3 / DS3 | 44.736 Mbps (28 × T1) |
+| E3 | 34.368 Mbps |
+| OC-3 | 155.52 Mbps |
+
+#### WAN Connection Types
+
+| Type | Description | Examples |
+| --- | --- | --- |
+| Dedicated leased line | Permanent point-to-point link, constant bandwidth | T1/E1, HDLC/PPP serial |
+| Circuit-switched | Path set up per call | PSTN dial-up, ISDN |
+| Packet-switched | Shared provider network, virtual circuits | X.25, Frame Relay, ATM (legacy), **MPLS**, Metro Ethernet |
+| Internet-based | Public internet with security added | Broadband (DSL, cable, fibre), **site-to-site IPsec VPN**, **SD-WAN**, 4G/5G |
+
+Modern WAN links are usually handed over as **Ethernet** at the demarc, so a CSU/DSU is no longer visible. The DTE/DCE model remains important for serial links, telecom exams, and Frame Relay/X.25 concepts.
+
+**Exam traps:** the DCE provides clocking. The `clock rate` command goes on the DCE side only. DTE/DCE is a **Layer 1** concept. The DCE end of a back-to-back cable is the **female** connector, and the DTE end is male.
+
 # Routing and Routing Protocols
 
 #### Routing
@@ -1678,9 +1859,121 @@ Final costs: B = 2, C = 3, D = 5. The next hop from A is B for all destinations 
 | Protocol | RIP | OSPF |
 | Failure effect | Wrong information can propagate widely | A bad router mostly corrupts its own LSP |
 
+#### Convergence
+
+**Convergence** is the state in which all routers (or switches) have a **consistent, up-to-date view** of the topology and agree on the best paths. **Convergence time** is how long that takes after a change, such as a link failure.
+
+Convergence time = **failure detection + propagation of the news + route computation + installing the new route (FIB update)**.
+
+Until the network converges you get **blackholes** (traffic dropped), **routing loops**, and packet loss.
+
+| Protocol or mechanism | Typical convergence behavior |
+| --- | --- |
+| RIP | Slow: 30 s updates, 180 s timeout, count-to-infinity risk |
+| OSPF | Fast: Hello 10 s / Dead 40 s on Ethernet (tunable), then SPF recalculation |
+| EIGRP | Fast: pre-computed feasible successors (DUAL) |
+| BGP | Slow and deliberate: large tables, update timers (MRAI), policy processing |
+| STP | 30 to 50 s (listening 15 + learning 15 + max age 20) |
+| RSTP | Typically about a second or a few seconds |
+| HSRP / VRRP | Failover after hello/hold timers (HSRP default 3 s / 10 s) |
+
+How to speed convergence:
+
+- **BFD** (Bidirectional Forwarding Detection): sub-second failure detection.
+- Tuned Hello/Dead timers, triggered updates, fast reroute and **ECMP** (equal-cost multipath).
+- Incremental or partial SPF, and area design (OSPF areas) to limit the flood scope.
+- RSTP/PortFast at Layer 2, and redundant links with fast failover.
+
+> **Other meaning:** "network convergence" can also mean carrying voice, video, and data over a single IP network (converged networks).
+
+**Exam trap:** link-state protocols converge faster than distance-vector because every router floods the change and computes paths itself. Distance-vector routers learn it hop by hop from neighbors.
+
 #### BGP Details
 
-**Path vector** protocol. Routes carry the full list of ASes on the path, and a router rejects a route that contains its own AS number, which prevents loops. It is **policy-based** (business relationships decide, not just shortest path). Runs over **TCP port 179**. **eBGP** is between ASes and **iBGP** is inside an AS.
+**BGP** (Border Gateway Protocol, version 4) is the **path-vector** protocol that exchanges routes **between autonomous systems** and holds the Internet together. Each route carries the full **AS_PATH** (list of ASes), and a router rejects any route that already contains its own AS number, which prevents loops. BGP is **policy-based**: business relationships and rules decide routes, not just the shortest path. It runs over **TCP port 179**, so it relies on TCP for reliability.
+
+| Item | Value |
+| --- | --- |
+| ASN | 16-bit (1 to 65535) or 32-bit. Private ASNs: 64512 to 65534 (and 4200000000 to 4294967294) |
+| eBGP | Between different ASes. Administrative distance 20, default TTL 1 (peers must be directly connected unless `ebgp-multihop`) |
+| iBGP | Between routers inside the same AS. Administrative distance 200 |
+| Router ID | Unique 32-bit ID, used as a tie-breaker |
+
+#### BGP Neighbor States
+
+```text
+Idle → Connect → Active → OpenSent → OpenConfirm → Established
+```
+
+| State | Meaning |
+| --- | --- |
+| Idle | No connection attempt yet, or last attempt failed |
+| Connect | TCP handshake in progress |
+| Active | **Still trying** to connect (not a healthy state) |
+| OpenSent | OPEN message sent, waiting for the peer's |
+| OpenConfirm | OPEN received, waiting for KEEPALIVE |
+| Established | Session up, routes are exchanged |
+
+**Message types:** OPEN (ASN, hold time, router ID), UPDATE (advertise or withdraw routes), KEEPALIVE, NOTIFICATION (error, closes the session). Common Cisco timers are keepalive 60 s and hold 180 s.
+
+#### Path Attributes
+
+| Attribute | Purpose |
+| --- | --- |
+| AS_PATH | AS numbers the route crossed (shorter is preferred, used for loop prevention) |
+| NEXT_HOP | Where to send the traffic |
+| LOCAL_PREF | Preference **inside** an AS for outbound traffic (higher wins) |
+| MED | Hint to a neighbor AS about the preferred entry point (lower wins) |
+| ORIGIN | How the route entered BGP (IGP < EGP < incomplete) |
+| COMMUNITY | Tag used to apply policies (no-export, provider-defined tags) |
+| WEIGHT | Cisco-only, local to one router (higher wins) |
+
+**Best path selection (Cisco order):** highest Weight, highest Local Preference, locally originated, shortest AS_PATH, lowest Origin, lowest MED, eBGP over iBGP, lowest IGP metric to the next hop, then lowest router ID. A helpful memory aid: **W**eight, **L**ocal pref, **L**ocally originated, **A**S path, **O**rigin, **M**ED, **N**eighbor type, **I**GP metric.
+
+#### iBGP Rules and Scaling
+
+- A route learned from an **iBGP** peer is **not re-advertised to other iBGP peers**, because the AS_PATH does not change inside an AS and the loop check would not work. Therefore iBGP needs a **full mesh** (n(n−1)/2 sessions), or **route reflectors** or **confederations** to scale.
+- A route learned from eBGP keeps the external NEXT_HOP when passed into iBGP. Use `next-hop-self` so internal routers can reach it. iBGP sessions are usually built between loopbacks (`update-source`).
+
+#### Configuration and Verification (Cisco)
+
+```text
+R1(config)# router bgp 65001
+R1(config-router)# bgp router-id 1.1.1.1
+R1(config-router)# neighbor 203.0.113.2 remote-as 65002
+R1(config-router)# network 192.0.2.0 mask 255.255.255.0
+R1(config-router)# neighbor 203.0.113.2 prefix-list OUT out
+```
+
+```text
+R1# show ip bgp summary          ! neighbor state, prefixes received
+R1# show ip bgp                  ! BGP table with attributes and best path (>)
+R1# show ip bgp neighbors 203.0.113.2 advertised-routes
+R1# clear ip bgp 203.0.113.2 soft   ! re-apply policy without dropping the session
+```
+
+#### BGP versus IGPs (OSPF, EIGRP, RIP)
+
+| Item | BGP | IGPs |
+| --- | --- | --- |
+| Scope | Between ASes (and large internal designs) | Inside one AS |
+| Metric | Attributes and policy | Cost, hop count, bandwidth/delay |
+| Scale | Over a million Internet prefixes | Thousands of routes |
+| Convergence | Slow, stable | Fast |
+| Transport | TCP 179 | Own protocol, IP, or UDP |
+| Neighbors | Configured manually | Usually discovered automatically |
+
+#### Where BGP Is Used
+
+- The **Internet**: ISPs and large networks (**customer, provider, and peer** relationships) and multihoming to two ISPs.
+- **MPLS L3VPN** carrier backbones, and data-center fabrics (eBGP between leaf and spine).
+- **Cloud connectivity**: AWS Direct Connect and VPN, Azure ExpressRoute, Google Cloud Router.
+- **Kubernetes** (Calico BGP mode, MetalLB BGP mode, Cilium BGP) to advertise Pod and Service IPs to the network.
+
+#### Security
+
+- **Hijacks and route leaks** happen when an AS announces prefixes it does not own (the 2008 YouTube/Pakistan Telecom incident).
+- Defenses: prefix filters and max-prefix limits, **RPKI route origin validation (ROAs)**, MD5 or TCP-AO authentication, **GTSM** (TTL security), and following **MANRS** practices.
 
 #### Routing Exam Traps
 
@@ -1690,17 +1983,327 @@ Final costs: B = 2, C = 3, D = 5. The next hop from A is B for all destinations 
 - When asked for the DV table after one exchange, use the neighbours' **old** vectors, not values updated in the same round.
 - OSPF is not carried over UDP or TCP. BGP uses TCP. RIP uses UDP.
 
+# Asymmetric Routing
+
+In **symmetric routing**, packets return along the **same path** they took going out. In **asymmetric routing**, the **forward path and the return path are different** (for example, traffic leaves through ISP A but replies arrive through ISP B).
+
+```text
+          ┌──── Router/Firewall 1 ────┐
+Client ───┤                           ├─── Server
+          └──── Router/Firewall 2 ────┘
+
+Request:  Client → Firewall 1 → Server
+Reply:    Server → Firewall 2 → Client      ← different path
+```
+
+Asymmetric routing is **normal and common on the Internet** (each network picks its own best exit). It is not a fault by itself. It becomes a **problem** when a device on only one of the paths needs to see both directions.
+
+> Do not confuse it with **asymmetric bandwidth** (ADSL, where download is faster than upload). That concerns speed, not path.
+
+#### Causes
+
+- Multi-homing (two ISPs) with different outbound and inbound policies.
+- **Hot-potato routing**: each network hands traffic off at the nearest exit.
+- Different link **costs or metrics** in each direction (OSPF cost configured per interface).
+- BGP policy attributes (Local Preference for outbound, AS-path prepending or MED for inbound).
+- ECMP/load balancing, policy-based routing, redundant firewall or router pairs, and VPN or GRE tunnels.
+- Cloud routing tables and transit gateways, and anycast.
+
+#### Problems It Causes
+
+| Device or feature | Effect |
+| --- | --- |
+| **Stateful firewall** | Sees the SYN but never the SYN-ACK (or the reverse), so it has no session entry and drops the packets ("no matching session", "TCP out of state") |
+| **NAT** | Return traffic does not pass the device holding the translation, so it breaks |
+| **uRPF (strict mode)** | Drops packets that arrive on an interface different from the best route back to the source |
+| IDS/IPS, load balancers, WAN optimizers | See only half of each flow, so detection and statistics are incomplete |
+| TCP and VoIP | Different delay per direction confuses RTT estimates and increases jitter |
+
+#### Detecting It
+
+- Run **traceroute from both ends** (or use a looking glass on the remote network) and compare the paths.
+- Check routing tables and policies on both sides (`show ip route`, `show ip bgp`).
+- Read firewall logs for "no matching session" or "TCP packet out of state" while the server clearly receives the request.
+- Capture packets on both interfaces and see whether only one direction appears.
+- Windows: `pathping` and `tracert`. Linux: `mtr`, `traceroute`.
+
+#### Solutions
+
+| Approach | How |
+| --- | --- |
+| Make routing symmetric | Align metrics and routing policy so forward and return take the same path. Use BGP Local Preference (outbound) and AS-path prepending or MED (inbound) |
+| State synchronization | Run firewalls as an **HA pair with session sync**, or as a cluster, so either unit knows the session |
+| One egress for NAT | NAT only at one device and route return traffic to it |
+| Relax strictness | Use **uRPF loose mode** (or feasible mode) instead of strict |
+| Policy-based routing | Send return traffic back to the device that holds the session |
+| Firewall exceptions | Asymmetric-routing support or stateless/state-bypass rules for specific flows (reduces inspection, use with care) |
+| Cloud | Fix route tables and use consistent appliance routing |
+
+**Exam trap:** asymmetric routing does not break plain routers, which forward each packet independently. It breaks **stateful** devices that keep per-connection state.
+
+# Router Terminal and CLI Commands
+
+A router is administered through a **command-line interface (CLI)**. The examples use **Cisco IOS** syntax, the most common in training and enterprise networks.
+
+#### Ways to Access a Router
+
+| Method | Details |
+| --- | --- |
+| Console port | Direct, **out-of-band** access (works with no network or IP). Rollover cable RJ-45 to DB-9 or USB console. Settings: **9600 baud, 8 data bits, no parity, 1 stop bit, no flow control** |
+| AUX port | Legacy out-of-band access through a modem |
+| VTY lines (Telnet / SSH) | **In-band** remote access over the network (`line vty 0 4`). Use SSH |
+| Web GUI / HTTPS | Browser management |
+| SNMP / NETCONF / RESTCONF / APIs | Monitoring and automation |
+
+Terminal emulators: PuTTY, Tera Term, SecureCRT, `minicom`, or `screen /dev/ttyUSB0 9600` on Linux. On Windows, find the COM port in Device Manager.
+
+#### CLI Modes
+
+| Mode | Prompt | Enter with |
+| --- | --- | --- |
+| User EXEC | `Router>` | Default after login (limited commands) |
+| Privileged EXEC | `Router#` | `enable` (full `show`, `copy`, `reload`) |
+| Global configuration | `Router(config)#` | `configure terminal` (`conf t`) |
+| Interface configuration | `Router(config-if)#` | `interface gigabitEthernet 0/0` |
+| Subinterface | `Router(config-subif)#` | `interface g0/0.10` |
+| Line configuration | `Router(config-line)#` | `line console 0`, `line vty 0 4` |
+| Routing protocol | `Router(config-router)#` | `router ospf 1`, `router bgp 65001` |
+| ROMMON | `rommon 1>` | Boot failure or password recovery (break at boot) |
+
+Moving around: `exit` goes back one level, `end` or `Ctrl+Z` returns to privileged EXEC, and `disable` returns to user EXEC.
+
+#### CLI Help and Shortcuts
+
+| Feature | Use |
+| --- | --- |
+| `?` | Context help (`show ?`, `ip ?`, `s?` lists commands beginning with s) |
+| Tab | Complete a command |
+| Abbreviation | Any unique prefix works (`sh run`, `conf t`, `int g0/0`) |
+| `\|` filters | `show run \| include ospf`, `\| begin interface`, `\| section router bgp`, `\| exclude !` |
+| `no` | Negate a command (`no shutdown`, `no ip route ...`) |
+| `do` | Run a privileged command from config mode (`do show ip int brief`) |
+| `terminal length 0` | Disable `--More--` paging |
+| `Ctrl+A / E / C / R` | Start of line / end of line / abort / redisplay |
+
+Error messages: `% Incomplete command` (needs more arguments), `% Invalid input detected at '^' marker` (typo or wrong mode), `% Ambiguous command` (prefix matches several commands).
+
+#### Basic Configuration
+
+```text
+Router> enable
+Router# configure terminal
+Router(config)# hostname R1
+R1(config)# no ip domain-lookup                    ! stop DNS lookups on mistyped commands
+R1(config)# enable secret <strong-password>        ! hashed privileged password
+R1(config)# service password-encryption
+R1(config)# banner motd # Authorized access only #
+R1(config)# ip domain-name lab.local
+R1(config)# username admin secret <password>
+R1(config)# crypto key generate rsa modulus 2048
+R1(config)# ip ssh version 2
+R1(config)# line console 0
+R1(config-line)# logging synchronous
+R1(config-line)# exec-timeout 10 0
+R1(config)# line vty 0 4
+R1(config-line)# login local
+R1(config-line)# transport input ssh
+R1(config)# interface gigabitEthernet 0/0
+R1(config-if)# description LAN
+R1(config-if)# ip address 192.168.1.1 255.255.255.0
+R1(config-if)# no shutdown
+R1(config)# ip route 0.0.0.0 0.0.0.0 203.0.113.1    ! default route
+R1(config)# end
+R1# copy running-config startup-config             ! or: write memory
+```
+
+The **running-config** is in RAM and lost on reload. The **startup-config** is in NVRAM and loaded at boot. Always save.
+
+#### Show and Verification Commands
+
+| Command | Shows |
+| --- | --- |
+| `show running-config` / `show startup-config` | Active / saved configuration |
+| `show version` | IOS version, uptime, memory, config register |
+| `show ip interface brief` | Every interface, IP, and status/protocol (first command to run) |
+| `show interfaces [type number]` | Detailed status, speed/duplex, **counters and errors** |
+| `show ip route` | Routing table |
+| `show ip protocols` | Running routing protocols and their parameters |
+| `show ip ospf neighbor` / `show ip bgp summary` | OSPF adjacencies / BGP sessions |
+| `show arp` | ARP table |
+| `show mac address-table` (switch) | CAM table |
+| `show vlan brief`, `show interfaces trunk` (switch) | VLANs and trunks |
+| `show cdp neighbors [detail]` / `show lldp neighbors` | Directly connected devices |
+| `show access-lists`, `show ip nat translations` | ACL hit counts, NAT table |
+| `show logging`, `show clock`, `show users`, `show processes cpu` | Logs, time, sessions, CPU |
+| `ping`, `traceroute` | Reachability and path |
+
+#### Saving, Backup and Recovery
+
+```text
+R1# copy running-config tftp:                 ! back up (see TFTP)
+R1# copy tftp: flash:                         ! load an IOS image
+R1# erase startup-config                      ! factory-reset the saved config
+R1# reload                                    ! reboot
+```
+
+- The **configuration register** (`0x2102` normal) controls boot behavior. Setting `0x2142` makes the router ignore the saved config, which is the basis of **password recovery** from ROMMON.
+- `debug` commands print live events (`debug ip ospf adj`) but can overload the CPU. Always finish with `undebug all`. Use `terminal monitor` to see debug output over Telnet/SSH.
+
+#### Clearing Counters Before Troubleshooting
+
+Interface counters accumulate **since the last boot or the last clear**, so they mix old problems with current ones. A port showing 4,000 CRC errors may have collected them months ago. **Clearing counters creates a clean baseline**, so any error you see afterwards is happening now.
+
+```text
+R1# show interfaces gigabitEthernet 0/0     ! record the "before" output (and the time)
+R1# clear counters gigabitEthernet 0/0      ! or: clear counters (all interfaces)
+Clear "show interface" counters on this interface [confirm]
+... wait 5 to 15 minutes under normal traffic ...
+R1# show interfaces gigabitEthernet 0/0     ! do the numbers increase now?
+```
+
+The line **"Last clearing of 'show interface' counters ..."** in `show interfaces` tells you how old the counters are.
+
+| Counter | Usual meaning |
+| --- | --- |
+| CRC / input errors | Bad cable, connector, noise, or duplex mismatch |
+| Runts / giants | Collisions or duplex mismatch / oversized frames (MTU mismatch) |
+| Collisions / late collisions | Duplex mismatch or cable too long (half-duplex) |
+| Output drops | Congestion on the egress queue |
+| Resets / carrier transitions | Flapping link, unstable cable or optic |
+| Overruns / ignored | Router cannot process packets fast enough |
+
+**Cautions**
+
+- `clear counters` does **not** change traffic or configuration, and it usually does not reset SNMP counters, but it **destroys evidence**. Save the "before" output first.
+- Do not confuse it with disruptive commands such as `clear ip route *`, `clear ip ospf process`, or `clear ip bgp *`, which reset routing.
+- On Linux, use `ip -s link show eth0` and `ethtool -S eth0`. Compare two readings over time instead of clearing.
+
+#### Other Router CLI Families
+
+| Task | Cisco IOS | Juniper Junos | MikroTik RouterOS | VyOS / FRR on Linux |
+| --- | --- | --- | --- | --- |
+| Interface summary | `show ip interface brief` | `show interfaces terse` | `/ip address print` | `show interfaces` / `ip -br addr` |
+| Routing table | `show ip route` | `show route` | `/ip route print` | `show ip route` |
+| Enter config mode | `configure terminal` | `configure` | (always in config) | `configure` / `vtysh` |
+| Save | `copy run start` | `commit` (candidate then commit) | `/export` | `commit` then `save` |
+
 # VLAN (Virtual LAN)
 
-Logically segments a single physical switch into multiple isolated broadcast domains, improving security and reducing broadcast traffic without needing separate physical switches.
+A **VLAN** logically splits one physical switch (or a network of switches) into **separate Layer 2 broadcast domains**. Devices in different VLANs cannot talk directly. They need a Layer 3 device (router or Layer 3 switch). VLANs cut broadcast traffic, improve security, and group users by function rather than by physical location.
 
-#### Trunking
+#### VLAN Ranges
 
-A trunk link carries traffic for multiple VLANs between switches, typically tagged using the 802.1Q standard.
+| Range | Use |
+| --- | --- |
+| 0 and 4095 | Reserved |
+| 1 | Default VLAN (all ports start here, cannot be deleted) |
+| 2 to 1001 | Normal range |
+| 1002 to 1005 | Reserved (FDDI and Token Ring legacy) |
+| 1006 to 4094 | Extended range |
+
+The VLAN ID is **12 bits**, so there are **4094 usable VLANs**.
+
+#### Port Types
+
+| Port type | Carries | Notes |
+| --- | --- | --- |
+| Access port | One VLAN, **untagged** | Connects end devices (PCs, printers) |
+| Trunk port | Several VLANs, **tagged** with 802.1Q | Connects switches, routers, hypervisors |
+| Native VLAN | Untagged traffic on a trunk (default VLAN 1) | Must match on both ends of the trunk |
+| Voice VLAN | Separate VLAN for IP phones | A PC can be daisy-chained behind a phone |
+| Management VLAN | VLAN with the switch's own IP | Keep it separate from user VLANs |
+
+#### 802.1Q Tagging
+
+```text
+| Dest MAC | Src MAC | 802.1Q Tag (4 B) | EtherType | Payload | FCS |
+
+802.1Q tag = TPID 0x8100 (16 bits) | PCP priority (3) | DEI (1) | VLAN ID (12)
+```
+
+The tag adds **4 bytes**, so a tagged Ethernet frame can be **1522 bytes** (the untagged maximum is 1518, see the Ethernet section). **QinQ (802.1ad)** stacks two tags (used by providers).
+
+#### Basic Configuration (Cisco)
+
+```text
+Switch(config)# vlan 10
+Switch(config-vlan)# name SALES
+
+Switch(config)# interface fastEthernet 0/1
+Switch(config-if)# switchport mode access
+Switch(config-if)# switchport access vlan 10
+Switch(config-if)# switchport voice vlan 150            ! optional IP phone VLAN
+
+Switch(config)# interface gigabitEthernet 0/1
+Switch(config-if)# switchport mode trunk
+Switch(config-if)# switchport trunk native vlan 99
+Switch(config-if)# switchport trunk allowed vlan 10,20,99
+Switch(config-if)# switchport nonegotiate               ! turn off DTP
+```
+
+```text
+Switch# show vlan brief
+Switch# show interfaces trunk
+Switch# show interfaces fa0/1 switchport
+```
 
 #### Inter-VLAN Routing
 
-Required for devices in different VLANs to communicate, done via a Layer 3 switch or a router-on-a-stick setup.
+| Method | How it works |
+| --- | --- |
+| Router-on-a-stick | One trunk to a router, with one **subinterface** per VLAN |
+| **SVI** on a Layer 3 switch | A virtual interface per VLAN (`interface vlan 10`), fast routing in hardware |
+| Separate router interface per VLAN | Old and wasteful |
+
+```text
+! Router-on-a-stick
+Router(config)# interface g0/0.10
+Router(config-subif)# encapsulation dot1Q 10
+Router(config-subif)# ip address 192.168.10.1 255.255.255.0
+
+! Layer 3 switch (SVI)
+Switch(config)# ip routing
+Switch(config)# interface vlan 10
+Switch(config-if)# ip address 192.168.10.1 255.255.255.0
+Switch(config-if)# no shutdown
+```
+
+Each VLAN normally maps to **one IP subnet**, and that subnet's default gateway is the router subinterface or SVI.
+
+#### DTP and VTP
+
+- **DTP** (Dynamic Trunking Protocol) auto-negotiates trunks. Disable it with explicit `switchport mode access/trunk` and `switchport nonegotiate`.
+- **VTP** (VLAN Trunking Protocol, Cisco) copies the VLAN database between switches (server, client, transparent, off). A switch with a **higher revision number** can overwrite every VLAN in the domain, so VTP is risky. Many networks set it to transparent or off.
+
+#### VLAN Security (VLAN Hopping)
+
+| Attack | How | Defense |
+| --- | --- | --- |
+| Switch spoofing | Attacker's port negotiates a trunk through DTP | Disable DTP, set ports to `access` |
+| Double tagging | Frame with two tags exploits the **native VLAN** | Use an unused native VLAN, do not use VLAN 1 for users, never place users in the native VLAN |
+
+Other good practices: shut down unused ports and move them to an unused "black-hole" VLAN, restrict allowed VLANs per trunk, use **Private VLANs** (isolated and community ports) where hosts must not talk to each other, and combine VLANs with ACLs and firewalls.
+
+#### Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Hosts in the same VLAN cannot talk | Port in the wrong VLAN, VLAN missing from the database (port shows `inactive`), trunk allowed list, STP blocking |
+| VLAN works on one switch but not across switches | Trunk not up, VLAN not allowed on the trunk, **native VLAN mismatch** (CDP/STP log warnings) |
+| Cannot reach other VLANs | Missing inter-VLAN routing, SVI down, wrong gateway or subnet, `ip routing` not enabled |
+| Broadcast storm | Layer 2 loop, STP problem |
+
+#### VLANs on Linux and Hypervisors
+
+```bash
+sudo ip link add link eth0 name eth0.10 type vlan id 10
+sudo ip addr add 192.168.10.5/24 dev eth0.10 && sudo ip link set eth0.10 up
+# netplan:  vlans: { vlan10: { id: 10, link: eth0, addresses: [192.168.10.5/24] } }
+```
+
+```powershell
+Set-VMNetworkAdapterVlan -VMName "Web01" -Access -VlanId 10      # Hyper-V VM in VLAN 10
+```
 
 # Spanning Tree Protocol (STP)
 
@@ -2790,6 +3393,78 @@ echo -n "aGVsbG8=" | base64 -d
 | Digital signature | RSA-PSS, ECDSA, Ed25519 | Authentication/integrity |
 | Transport security | TLS | Secure network communication |
 
+#### Where Encryption Algorithms Are Used
+
+Real systems **combine** algorithms: an asymmetric or key-agreement algorithm to authenticate and agree on a key, a symmetric cipher for the bulk data, and a hash or MAC for integrity.
+
+| Where | Key exchange / authentication | Bulk encryption | Integrity / hash | Notes |
+| --- | --- | --- | --- | --- |
+| HTTPS / TLS 1.3 | ECDHE (X25519, P-256); server certificate signed with RSA or ECDSA | AES-128/256-GCM, ChaCha20-Poly1305 | SHA-256/384 (HKDF, AEAD) | Forward secrecy always. Newer stacks add hybrid post-quantum key exchange (X25519 + ML-KEM) |
+| TLS 1.2 | ECDHE/DHE (or old RSA key transport) | AES-GCM, AES-CBC (legacy) | HMAC-SHA2 / AEAD | Disable CBC, RC4, 3DES, and non-forward-secret suites |
+| SSH | curve25519 key exchange; host and user keys Ed25519/ECDSA/RSA | chacha20-poly1305, AES-256-GCM, AES-CTR | HMAC-SHA2 | Public-key login |
+| IPsec VPN (IKEv2 + ESP) | Diffie-Hellman groups (14, 19, 20), pre-shared key or certificates | AES-CBC / AES-GCM | HMAC-SHA-256 | Site-to-site and remote-access VPNs |
+| WireGuard | Curve25519 | ChaCha20-Poly1305 | BLAKE2s | Small, modern VPN |
+| OpenVPN / SSL VPN | TLS | AES-GCM | SHA-2 | |
+| Wi-Fi | WPA2: PSK via PBKDF2. WPA3: SAE (Dragonfly) | AES-CCMP (WPA2), AES-CCMP/GCMP (WPA3) | CBC-MAC (CCMP) | **WEP (RC4) and WPA-TKIP are broken** |
+| Email | S/MIME (X.509), PGP/GPG (RSA or Ed25519) | AES-256 | SHA-256 | DKIM signs mail (RSA/Ed25519). STARTTLS protects the SMTP hop |
+| Disk encryption | Key protected by TPM/password | **AES-XTS** (BitLocker, LUKS, FileVault) | none (XTS) | EFS uses AES with certificates |
+| Cloud and database at rest | KMS key hierarchy (envelope encryption) | AES-256-GCM (S3, EBS, TDE) | built-in tag | Data key encrypts data, master key encrypts the data key |
+| Kubernetes | TLS everywhere (x509, ECDSA/RSA) | etcd Secret encryption: AES-CBC, AES-GCM, secretbox | | See `EncryptionConfiguration` |
+| Kerberos | Password-derived keys | AES256-CTS-HMAC-SHA1-96 / SHA2 (RC4 is legacy) | HMAC | Used by Active Directory |
+| Password storage | not encryption | **Argon2id, bcrypt, scrypt, PBKDF2** | | Linux `$y$` yescrypt, `$6$` SHA-512 crypt. Windows NT hash is unsalted MD4 (weak) |
+| JWT / API tokens | HS256 (HMAC-SHA256), RS256 (RSA), ES256 (ECDSA), EdDSA | | | Signatures only. The payload is not encrypted |
+| Code and package signing | RSA / ECDSA / Ed25519 | | SHA-256 | Authenticode, apt/rpm repos, Git commit signing |
+| DNS | DNSSEC signatures (RSA/ECDSA/Ed25519). DoT/DoH use TLS | | | DNSSEC authenticates, it does not encrypt |
+| Messaging apps (Signal, WhatsApp) | X3DH/PQXDH, Double Ratchet, Curve25519 | AES-256, HMAC-SHA256 | | End-to-end encryption |
+| Cryptocurrency | ECDSA secp256k1 | | SHA-256 | Signatures and hashing |
+
+#### Algorithm Families at a Glance
+
+| Family | Algorithms | Status |
+| --- | --- | --- |
+| Block ciphers | **AES** (128-bit block; keys 128/192/256), Camellia, Twofish, Blowfish (64-bit block), 3DES | AES preferred. 3DES and DES are legacy |
+| Stream ciphers | **ChaCha20**, Salsa20, RC4 | RC4 is broken. ChaCha20 is fast without AES hardware |
+| AEAD (encrypt + authenticate) | **AES-GCM**, **ChaCha20-Poly1305**, AES-CCM, AES-SIV | Preferred modes today |
+| Asymmetric | RSA, ECC (ECDSA, **Ed25519**), DSA | RSA 2048+ or ECC. DSA is deprecated |
+| Key agreement | DH, **ECDH / X25519**, ECDHE | Use ephemeral versions for forward secrecy |
+| Hash functions | SHA-256/512 (SHA-2), SHA-3, BLAKE2/BLAKE3 | MD5 and SHA-1 are broken for security |
+| MACs | HMAC, CMAC, Poly1305, GMAC | |
+| Key derivation | HKDF, PBKDF2, scrypt, **Argon2id** | Argon2id for passwords |
+
+#### Block Cipher Modes
+
+| Mode | Notes |
+| --- | --- |
+| ECB | Identical blocks give identical ciphertext. **Never use** |
+| CBC | Needs a random IV, no authentication, vulnerable to padding-oracle attacks |
+| CTR | Turns a block cipher into a stream cipher, no authentication |
+| **GCM** | AEAD, fast. **Never reuse a nonce** with the same key |
+| CCM | AEAD, used in Wi-Fi (WPA2) |
+| **XTS** | Designed for disk/sector encryption |
+
+**Reading a TLS cipher suite:** `TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384` means key exchange **ECDHE**, server authentication with an **RSA** certificate, bulk encryption **AES-256-GCM**, hash **SHA-384** (used in key derivation/PRF).
+
+#### Key Size Equivalence (NIST)
+
+| Security strength | Symmetric | RSA / DH | ECC |
+| --- | --- | --- | --- |
+| 128-bit | AES-128 | 3072 bits | 256 bits |
+| 192-bit | AES-192 | 7680 bits | 384 bits |
+| 256-bit | AES-256 | 15360 bits | 512 bits |
+
+#### Post-Quantum Note
+
+A large quantum computer would break **RSA, DH, and ECC** (Shor's algorithm). It would only halve symmetric strength (Grover), so **AES-256** and SHA-256/384 remain fine. NIST standardized **ML-KEM** (FIPS 203, key exchange), **ML-DSA** (FIPS 204) and **SLH-DSA** (FIPS 205) signatures in 2024. "Harvest now, decrypt later" is why hybrid key exchange (classical + ML-KEM) is already appearing in TLS.
+
+#### Quick Selection Guide
+
+- Data in transit: **TLS 1.3** (or SSH, WireGuard, IPsec).
+- Data at rest: **AES-256-GCM** (files, cloud) or **AES-XTS** (full disk).
+- Passwords: **Argon2id** or bcrypt, never plain SHA-256.
+- Signatures: **Ed25519** or ECDSA, with SHA-256.
+- Key exchange: **X25519 / ECDHE**.
+- Avoid: DES, 3DES, RC4, MD5, SHA-1, ECB mode, SSL, WEP, and homemade crypto.
+
 #### Useful Linux Cryptography Commands
 
 | Command | Purpose |
@@ -2947,3 +3622,8 @@ echo -n "aGVsbG8=" | base64 -d
 | RIP, OSPF, BGP | Layer 3 (app/transport carriers differ) | DV over UDP 520, LS over IP 89, path vector over TCP 179 |
 | Fragmentation | Layer 3 | MTU based, offsets in 8-byte units, reassembly at destination |
 | Flow and congestion control | Layer 4 | rwnd (receiver) and cwnd (network), window = min of the two |
+| TFTP | Layer 7 | UDP 69, no authentication, used for network boot and device configs |
+| WAN serial (DTE/DCE) | Layer 1-2 | DCE (CSU/DSU) provides clocking, DTE is the router |
+| BGP | Layer 3 (TCP 179) | Path vector, between ASes, policy-based |
+| VLAN | Layer 2 | 802.1Q, 12-bit ID, one broadcast domain per VLAN |
+| Asymmetric routing | Layer 3 | Different forward and return paths, breaks stateful devices |

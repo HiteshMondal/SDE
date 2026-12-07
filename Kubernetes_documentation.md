@@ -460,6 +460,147 @@ spec:
 
 ---
 
+## Cluster Networking
+
+Kubernetes does not implement Pod networking itself. It defines **rules** (the network model) and delegates the work to a **CNI plugin** plus **kube-proxy**.
+
+### The Four Networking Problems
+
+| Problem | Solved by |
+| --- | --- |
+| Container to container in one Pod | Shared network namespace (`localhost`) |
+| Pod to Pod (same or different node) | CNI plugin (overlay, routing, or cloud-native networking) |
+| Pod to Service | Service virtual IP + kube-proxy (or eBPF) |
+| External to Service | NodePort, LoadBalancer, Ingress / Gateway API |
+
+### The Kubernetes Network Model
+
+- Every Pod gets its **own unique IP address**.
+- **Every Pod can reach every other Pod directly, without NAT**, regardless of which node it runs on.
+- Agents on a node (kubelet, system daemons) can reach all Pods on that node.
+- Pods using `hostNetwork: true` share the node's network namespace and IP.
+
+### Address Spaces
+
+| Range | Example | Notes |
+| --- | --- | --- |
+| Node network | `10.0.0.0/24` | IPs of the machines or VMs |
+| Pod CIDR | `10.244.0.0/16` | Whole-cluster range (`kubeadm init --pod-network-cidr`). Each node gets a slice, usually a `/24` |
+| Service CIDR | `10.96.0.0/12` | Virtual ClusterIPs (`--service-cluster-ip-range`). They exist only in kube-proxy/eBPF rules, never on an interface |
+
+> The three ranges **must not overlap** with each other, with VPN or corporate ranges, or with the cloud VPC. Overlap causes silent routing failures.
+
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,PODCIDR:.spec.podCIDR
+kubectl get pods -A -o wide                      # Pod IP and node
+kubectl cluster-info dump | grep -m1 -E "cluster-cidr|service-cluster-ip-range"
+```
+
+### Pod Networking Inside a Node
+
+- Each Pod gets a **network namespace** created by the container runtime for the **pause (sandbox) container**. All containers in the Pod join it, so they share one IP and talk over `localhost`.
+- A **veth pair** connects the Pod namespace to the node: one end inside the Pod (`eth0`), the other on the node attached to a bridge (`cni0`) or routed directly.
+- On the same node, Pod-to-Pod traffic crosses the bridge or is routed on the node.
+
+```text
+Node 1                                        Node 2
+┌────────────────────────────┐               ┌────────────────────────────┐
+│ Pod A 10.244.1.5           │               │ Pod C 10.244.2.7           │
+│   eth0 ──veth── ┐          │               │   eth0 ──veth── ┐          │
+│ Pod B 10.244.1.6           │               │                  │         │
+│   eth0 ──veth── ┴ bridge   │               │             bridge/route   │
+│ node eth0 10.0.0.11        │ <──overlay/──> │ node eth0 10.0.0.12        │
+└────────────────────────────┘    routing    └────────────────────────────┘
+```
+
+### How the CNI Plugin Is Called
+
+```text
+kubelet -> container runtime (containerd) creates the Pod sandbox
+        -> runtime calls the CNI binary in /opt/cni/bin using config from /etc/cni/net.d
+        -> CNI "ADD": creates the veth pair, asks IPAM for an IP, sets routes
+        -> Pod becomes Ready (no CNI = node shows NotReady, Pods stay ContainerCreating)
+```
+
+```bash
+ls /etc/cni/net.d ; ls /opt/cni/bin
+kubectl get pods -n kube-system -o wide | grep -Ei "calico|flannel|cilium|weave|aws-node|antrea"
+```
+
+### Cross-Node Pod Traffic: Three Approaches
+
+| Approach | How it works | Examples | Notes |
+| --- | --- | --- | --- |
+| Overlay (encapsulation) | Pod packets are wrapped in an outer packet between nodes (VXLAN, IP-in-IP, WireGuard) | Flannel (VXLAN), Calico (VXLAN/IP-in-IP), Cilium (VXLAN/Geneve) | Works anywhere. Adds header overhead (about 50 bytes for VXLAN), so watch MTU |
+| Routed (no encapsulation) | Nodes learn Pod CIDR routes, often through BGP | Calico (BGP), Cilium native routing | Faster, needs network that accepts routes |
+| Cloud-native | Pods receive real VPC addresses | AWS VPC CNI, Azure CNI, GKE VPC-native | No overlay, but uses VPC IP space and can run out of addresses |
+
+### Common CNI Plugins
+
+| Plugin | Data path | NetworkPolicy | Notes |
+| --- | --- | --- | --- |
+| Flannel | VXLAN overlay | No | Simple, learning clusters, K3s default |
+| Calico | BGP or VXLAN / IP-in-IP, iptables or eBPF | Yes, rich | Widely used in production |
+| Cilium | eBPF, can replace kube-proxy | Yes, L3 to L7 | Observability (Hubble), service mesh features |
+| Weave Net | Encrypted overlay | Yes | Development has stopped, avoid for new clusters |
+| Antrea | Open vSwitch | Yes | Common on VMware |
+| AWS VPC CNI | Real VPC IPs through ENIs | Yes (add-on) | EKS default |
+
+Typical defaults by distribution used in this project (verify for your version): Kind uses `kindnet`, K3s uses Flannel, MicroK8s uses Calico, EKS uses the AWS VPC CNI, GKE uses VPC-native networking (Dataplane V2 on newer clusters), AKS uses Azure CNI (or kubenet).
+
+### Pod to Service and External Traffic
+
+- A Service gets a virtual **ClusterIP**. **kube-proxy** (iptables, IPVS, or nftables mode) rewrites the destination to one healthy Pod IP (DNAT), or Cilium eBPF does the same without kube-proxy. See **Networking** for Service types, Ingress, and CoreDNS.
+- Pod traffic to the **internet** leaves through the node and is **source-NATed (masquerade)** to the node IP (or a cloud NAT gateway).
+- `externalTrafficPolicy` on NodePort/LoadBalancer Services:
+
+| Value | Behavior |
+| --- | --- |
+| `Cluster` (default) | Traffic may be forwarded to a Pod on another node (extra hop, client IP lost to SNAT) |
+| `Local` | Only to Pods on the receiving node (keeps client source IP, no extra hop, can be unevenly balanced) |
+
+- `hostPort` and `hostNetwork` expose a Pod on the node's own IP. They are rarely needed and limit scheduling.
+- **Dual-stack** (IPv4 and IPv6) is configured with `ipFamilyPolicy` on Services and dual CIDRs at cluster setup.
+
+### Required Ports Between Nodes (Common)
+
+| Purpose | Port |
+| --- | --- |
+| API server | TCP 6443 |
+| kubelet | TCP 10250 |
+| etcd | TCP 2379 to 2380 |
+| Flannel / Cilium VXLAN | UDP 8472 |
+| Calico BGP | TCP 179 |
+| Calico IP-in-IP | IP protocol 4 |
+| WireGuard (Calico/Cilium) | UDP 51820 |
+| NodePort range | TCP/UDP 30000 to 32767 |
+
+### Troubleshooting Cluster Networking
+
+```bash
+kubectl get nodes                                    # NotReady + "cni plugin not initialized"?
+kubectl describe pod <pod>                           # FailedCreatePodSandBox ...
+kubectl exec -it <pod> -- ip addr ; ip route         # Pod's view
+kubectl run net-debug --rm -it --image=busybox:1.36 --restart=Never -- sh
+#   inside: wget -qO- http://<service>.<ns>.svc ; nslookup kubernetes.default ; ping <other-pod-IP>
+# On a node:
+ip route | grep -E "10.244|cali|cilium"              # routes to Pod CIDRs
+iptables-save | grep <service-name>                  # kube-proxy rules (iptables mode)
+ipvsadm -Ln                                          # IPVS mode
+```
+
+| Symptom | Likely cause |
+| --- | --- |
+| Pods stuck `ContainerCreating`, node `NotReady` | CNI not installed or crashed (check `kube-system` Pods and `/etc/cni/net.d`) |
+| Same-node Pods talk, cross-node does not | Firewall blocking VXLAN/BGP/IP-in-IP, wrong routes, cloud security group |
+| Large transfers hang, small ones work | **MTU mismatch** with the overlay (lower the CNI MTU) |
+| Pods cannot reach the Service but can reach Pods | kube-proxy not running, or iptables/IPVS rules missing |
+| Pods get no IP / "no IP addresses available" | Pod CIDR exhausted, or cloud CNI out of ENI/VPC IPs |
+| DNS fails inside Pods | CoreDNS Pods down, NetworkPolicy blocking UDP/TCP 53 |
+| Random failures after adding a VPN | Pod/Service CIDR overlaps an existing network |
+
+---
+
 ## Networking
 
 **Service** — a stable network endpoint (DNS name + ClusterIP) for a set of Pods selected by labels, since Pod IPs change over time.
